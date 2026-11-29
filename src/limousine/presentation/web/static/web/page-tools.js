@@ -10,23 +10,24 @@
         'limousine.' + key,
         value,
       );
-    } catch (_) {}
+    } catch {}
   }
+  const navigationLabels = {
+    navDrivers: { en: 'Driver history', ar: 'سجل الشوفيرين' },
+    navTrash: { en: 'Deleted items', ar: 'المحذوفات' },
+    navReports: { en: 'Print data', ar: 'طباعة البيانات' },
+    navOffice: { en: 'Office files', ar: 'ملفات المكتب' },
+  };
+
   function refresh() {
-    const arabic = root.lang === 'ar',
-      dark = root.dataset.theme !== 'light';
-    document.querySelectorAll('[data-i18n="navDrivers"]').forEach((el) => {
-      el.textContent = arabic ? 'سجل الشوفيرين' : 'Driver history';
-    });
-    document.querySelectorAll('[data-i18n="navTrash"]').forEach((el) => {
-      el.textContent = arabic ? 'المحذوفات' : 'Deleted items';
-    });
-    document.querySelectorAll('[data-i18n="navReports"]').forEach((el) => {
-      el.textContent = arabic ? 'طباعة البيانات' : 'Print data';
-    });
-    document.querySelectorAll('[data-i18n="navOffice"]').forEach((el) => {
-      el.textContent = arabic ? 'ملفات المكتب' : 'Office files';
-    });
+    const languageCode = root.lang === 'ar' ? 'ar' : 'en';
+    const arabic = languageCode === 'ar';
+    const dark = root.dataset.theme !== 'light';
+    for (const [key, labels] of Object.entries(navigationLabels)) {
+      document.querySelectorAll(`[data-i18n="${key}"]`).forEach((element) => {
+        element.textContent = labels[languageCode];
+      });
+    }
     const language = document.getElementById('language-label');
     language.textContent = arabic ? 'English' : 'العربية';
     language.lang = arabic ? 'en' : 'ar';

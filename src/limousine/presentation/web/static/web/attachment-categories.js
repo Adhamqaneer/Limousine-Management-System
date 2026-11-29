@@ -55,12 +55,9 @@
     redirects = {},
     pending = null,
     selectedItem = null,
-    uploadTarget = null,
-    previousUploadCategory = '',
     returnButton = null,
     saving = false;
-  const buttons = new Set(),
-    uploadSelects = [];
+  const buttons = new Set();
   const dialog = element(
     'dialog',
     '',
@@ -219,13 +216,6 @@
         button.textContent + ' — ' + button.categoryItem.name,
       );
     }
-    uploadSelects.forEach(({ label, select }) => {
-      label.firstChild.textContent = text('category');
-      options(
-        select,
-        select.value,
-      );
-    });
     if (dialog.open) {
       options(
         select,
@@ -284,20 +274,12 @@
       });
     return pending;
   }
-  function close(saved = false) {
+  function close() {
     if (saving) {
       return;
     }
-    if (
-      uploadTarget
-      && !saved
-    ) {
-      uploadTarget.value = previousUploadCategory;
-      uploadTarget.lastCategory = previousUploadCategory;
-    }
     dialog.close();
     selectedItem = null;
-    uploadTarget = null;
     if (returnButton?.isConnected) {
       returnButton.focus({ preventScroll: true });
     }
@@ -305,11 +287,8 @@
   async function open(
     item,
     button,
-    uploadControl = null,
   ) {
     selectedItem = item;
-    uploadTarget = uploadControl;
-    previousUploadCategory = uploadControl?.lastCategory || '';
     newName.value = '';
     distinct.checked = false;
     distinctLabel.hidden = true;
@@ -327,17 +306,13 @@
       }
       options(
         select,
-        uploadControl ? categories.find((category) => category.is_other)?.id : item.category_id,
+        item.category_id,
       );
       updateNewType();
       status.textContent = '';
       save.disabled = false;
-      if (uploadControl) {
-        newName.focus();
-      } else {
-        select.focus();
-      }
-    } catch (_) {
+      select.focus();
+    } catch {
       status.textContent = text('failed');
     }
   }
@@ -348,7 +323,7 @@
       if (
         saving
         || save.disabled
-        || (!selectedItem && !uploadTarget)
+        || !selectedItem
       ) {
         return;
       }
@@ -383,13 +358,6 @@
           );
           updateNewType();
         }
-        if (uploadTarget) {
-          uploadTarget.value = String(categoryId);
-          uploadTarget.lastCategory = uploadTarget.value;
-          saving = false;
-          close(true);
-          return;
-        }
         const result = await request(
           selectedItem.manage_url + 'category/',
           {
@@ -401,7 +369,7 @@
         selectedItem.category_id = result.attachment.category_id;
         saving = false;
         refreshLabels();
-        close(true);
+        close();
       } catch (error) {
         if (error.code === 'similar_category') {
           status.textContent = text('similar');
@@ -450,52 +418,6 @@
       close();
     },
   );
-  const uploadPairs = [
-    ['driver-files-input', 'driver-files-add'],
-  ];
-  for (const [inputId, buttonId] of uploadPairs) {
-    const input = document.getElementById(inputId),
-      button = document.getElementById(buttonId);
-    if (
-      !input
-      || !button
-    ) {
-      continue;
-    }
-    const wrapper = element(
-      'div',
-      '',
-      'category-upload-choice',
-    ),
-      caption = element(
-        'label',
-        text('category'),
-      ),
-      choice = element('select');
-    choice.id = 'category-for-' + inputId;
-    caption.htmlFor = choice.id;
-    choice.disabled = true;
-    choice.addEventListener(
-      'change',
-      () => {
-        if (categories.find((category) => String(category.id) === choice.value)?.is_other) {
-          open(
-            null,
-            choice,
-            choice,
-          );
-        } else {
-          choice.lastCategory = choice.value;
-        }
-      },
-    );
-    wrapper.append(
-      caption,
-      choice,
-    );
-    button.before(wrapper);
-    uploadSelects.push({ label: wrapper, select: choice });
-  }
   function createButton(item) {
     const button = element(
       'button',
@@ -526,7 +448,6 @@
   }
   window.HSpaceCategories = {
     createButton,
-    selectedFor: (inputId) => document.getElementById('category-for-' + inputId)?.value || null,
   };
   window.addEventListener(
     'hspace:language',

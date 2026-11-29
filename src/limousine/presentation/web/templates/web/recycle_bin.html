@@ -1,3 +1,4 @@
+{% from 'web/_attachment_search.html' import attachment_search %}
 <!doctype html>
 <html lang="en" dir="ltr" data-theme="dark">
   <head>
@@ -10,6 +11,8 @@
     <link rel="stylesheet" href="{{ static('web/app.css') }}" />
     <script src="{{ static('web/page-tools.js') }}" defer></script>
     <script src="{{ static('web/recycle-bin.js') }}" defer></script>
+    <script src="{{ static('web/search.js') }}" defer></script>
+    <script src="{{ static('web/attachment-search.js') }}" defer></script>
   </head>
   <body class="workspace-page">
     {% include 'web/_icons.html' %}{% include 'web/_header.html' %}
@@ -28,7 +31,10 @@
       </div>
       <p class="form-message" id="trash-message" role="status" aria-live="polite"></p>
       <section aria-labelledby="deleted-title">
-        <h2 id="deleted-title" data-i18n="deletedTitle">Recovery</h2>
+        <div class="attachment-search-heading">
+          <h2 id="deleted-title" data-i18n="deletedTitle">Recovery</h2>
+          {{ attachment_search('deleted-list', 'deleted') }}
+        </div>
         <p class="muted" data-i18n="restoreNote">
           Restore the vehicle first. Files deleted separately stay deleted. To recover an older card
           photo, remove the current card photo first.

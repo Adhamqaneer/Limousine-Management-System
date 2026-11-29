@@ -23,6 +23,12 @@ class RecyclingRepository(Protocol):
         self,
         before=None,
     ): ...
+    def purge_item(
+        self,
+        kind,
+        item_id,
+        actor,
+    ) -> list[str]: ...
 
 
 class RecyclingService:
@@ -86,3 +92,17 @@ class RecyclingService:
         ):
             raise DomainError("Invalid activity cursor.")
         return self.repository.list_activity(before)
+
+    def purge_item(
+        self,
+        kind,
+        item_id,
+        actor,
+    ):
+        require_actor(actor)
+        validate_kind(kind)
+        return self.repository.purge_item(
+            kind,
+            item_id,
+            actor,
+        )

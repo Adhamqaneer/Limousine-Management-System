@@ -1,0 +1,15 @@
+{% macro attachment_search(list_id, kind, reset_event='') %}
+  <div class="attachment-search" data-attachment-search="{{ list_id }}"
+       data-search-kind="{{ kind }}"{% if reset_event %} data-search-reset="{{ reset_event }}"{% endif %}>
+    <button class="icon-button attachment-search-toggle" type="button"
+            aria-label="Search by name" title="Search by name"
+            aria-controls="{{ list_id }}-search" aria-expanded="false">
+      <svg class="icon" aria-hidden="true"><use href="#search" /></svg>
+    </button>
+    <div id="{{ list_id }}-search" class="attachment-search-field" hidden>
+      <input type="search" aria-label="Search by name" placeholder="Search by name"
+             autocomplete="off" dir="auto" />
+      <p class="muted" role="status" hidden></p>
+    </div>
+  </div>
+{% endmacro %}

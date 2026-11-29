@@ -21,7 +21,7 @@ from limousine.infrastructure.media_paths import (
 )
 from limousine.infrastructure.passwords import hash_password
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 OPERATOR_SCHEMA_VERSION = 12
 
 DDL = """
@@ -194,6 +194,62 @@ def _migrate_unique_vehicle_numbers(connection):
     """)
 
 
+def _migrate_permanent_deletion(connection):
+    connection.execute("""
+        UPDATE hspace_session SET expires_at=expires_at - interval '4 hours'
+            WHERE expires_at > CURRENT_TIMESTAMP;
+        ALTER TABLE hspace_activity DROP CONSTRAINT hspace_activity_vehicle_id_fkey;
+        ALTER TABLE hspace_activity DROP CONSTRAINT hspace_activity_action_check;
+        ALTER TABLE hspace_activity ADD CONSTRAINT hspace_activity_action_check
+            CHECK(action IN ('CREATE','DELETE','RESTORE','RENAME','LABEL','ALIAS','MERGE','PURGE'));
+        ALTER TABLE hspace_driver_change DROP CONSTRAINT hspace_driver_change_vehicle_id_fkey,
+            DROP CONSTRAINT hspace_driver_change_assignment_id_fkey;
+
+        CREATE FUNCTION hspace_guard_permanent_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE allowed boolean := FALSE;
+        BEGIN
+            IF current_setting('hspace.permanent_delete', true) = 'on' THEN
+                IF TG_TABLE_NAME IN ('limo_vehicle','hspace_office_attachment') THEN
+                    allowed := OLD.is_deleted;
+                ELSIF TG_TABLE_NAME = 'hspace_driver_assignment' THEN
+                    allowed := EXISTS(SELECT 1 FROM limo_vehicle WHERE id=OLD.vehicle_id AND is_deleted);
+                ELSE
+                    allowed := OLD.is_deleted
+                        OR EXISTS(SELECT 1 FROM limo_vehicle WHERE id=OLD.vehicle_id AND is_deleted);
+                END IF;
+            END IF;
+            IF NOT allowed THEN
+                RAISE EXCEPTION 'Permanent deletion requires an item in Deleted items.'
+                    USING ERRCODE='23514';
+            END IF;
+            RETURN OLD;
+        END $$;
+    """)
+    for kind, table in (
+        ("vehicle", "limo_vehicle"),
+        ("attachment", "limo_attachment"),
+        ("cover", "limo_vehicle_cover"),
+        ("office", "hspace_office_attachment"),
+        ("driver", "hspace_driver_assignment"),
+    ):
+        trigger = sql.Identifier(f"hspace_retain_{kind}")
+        relation = sql.Identifier(table)
+        connection.execute(
+            sql.SQL("DROP TRIGGER {} ON {}").format(
+                trigger,
+                relation,
+            )
+        )
+        connection.execute(
+            sql.SQL("""CREATE TRIGGER {} BEFORE DELETE ON {} FOR EACH ROW
+                       EXECUTE FUNCTION hspace_guard_permanent_delete()""").format(
+                trigger,
+                relation,
+            )
+        )
+    connection.execute("INSERT INTO hspace_schema_migration(version) VALUES (15)")
+
+
 def migrate(
     database,
     *,
@@ -215,7 +271,9 @@ def migrate(
             backup = backup_database(database.settings)
             if version < 13:
                 _migrate_upload_limits(connection)
-            _migrate_unique_vehicle_numbers(connection)
+            if version < 14:
+                _migrate_unique_vehicle_numbers(connection)
+            _migrate_permanent_deletion(connection)
             return backup
         if operator_password is None:
             raise ValueError("Run manage.py migrate to set the office password privately.")
@@ -588,4 +646,5 @@ def migrate(
         )
         _migrate_upload_limits(connection)
         _migrate_unique_vehicle_numbers(connection)
+        _migrate_permanent_deletion(connection)
     return backup

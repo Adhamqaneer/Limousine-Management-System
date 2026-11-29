@@ -243,7 +243,8 @@ class PostgresCategoryRepository:
             ):
                 raise DomainError("Choose two different named categories. Other cannot be merged.")
             connection.execute(
-                "UPDATE limo_attachment SET category_id=%s WHERE category_id=%s",
+                """UPDATE limo_attachment SET category_id=%s
+                   WHERE category_id=%s AND driver_assignment_id IS NULL""",
                 (target_id, source_id),
             )
             connection.execute(
@@ -269,7 +270,6 @@ class PostgresCategoryRepository:
         attachment_id,
         category_id,
         actor,
-        assignment_id=None,
     ):
         with self.database.connect() as connection:
             self._lock(connection)
@@ -285,22 +285,21 @@ class PostgresCategoryRepository:
             row = connection.execute(
                 """
                 SELECT * FROM limo_attachment
-                WHERE id=%s AND vehicle_id=%s AND driver_assignment_id IS NOT DISTINCT FROM %s
+                WHERE id=%s AND vehicle_id=%s AND driver_assignment_id IS NULL
                   AND NOT is_deleted
                 FOR UPDATE
                 """,
-                (attachment_id, vehicle_id, assignment_id),
+                (attachment_id, vehicle_id),
             ).fetchone()
             if not row:
                 raise NotFound("Attachment not found.")
             if row["category_id"] != category["id"]:
-                if assignment_id is None:
-                    ensure_vehicle_category_available(
-                        connection,
-                        vehicle_id,
-                        category["id"],
-                        attachment_id,
-                    )
+                ensure_vehicle_category_available(
+                    connection,
+                    vehicle_id,
+                    category["id"],
+                    attachment_id,
+                )
                 row = connection.execute(
                     "UPDATE limo_attachment SET category_id=%s WHERE id=%s RETURNING *",
                     (category["id"], attachment_id),

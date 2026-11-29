@@ -172,6 +172,7 @@
             '',
             'attachment-name',
           );
+        row.dataset.attachmentName = file.name;
         const name = node(
           'bdi',
           file.name,
@@ -215,9 +216,6 @@
           name,
           rename,
         );
-        if (window.HSpaceCategories) {
-          nameLine.append(HSpaceCategories.createButton(file));
-        }
         info.append(
           nameLine,
           node(
@@ -244,6 +242,13 @@
             'button secondary small',
           );
           link.href = url;
+          if (label === 'view') {
+            if (file.kind === 'image') {
+              link.dataset.imagePreview = file.name;
+            } else {
+              link.dataset.documentPreview = file.name;
+            }
+          }
           link.target = '_blank';
           link.rel = 'noopener';
           link.setAttribute(
@@ -275,6 +280,7 @@
             'photo-link',
           );
           preview.href = file.preview_url;
+          preview.dataset.imagePreview = file.name;
           preview.target = '_blank';
           preview.rel = 'noopener';
           preview.setAttribute(
@@ -326,7 +332,7 @@
       loaded = true;
       status = '';
       changed();
-    } catch (_) {
+    } catch {
       if (
         request === requestId
         && matches(snapshot)
@@ -366,7 +372,7 @@
         status = 'saved';
         changed();
       }
-    } catch (_) {
+    } catch {
       if (matches(snapshot)) {
         status = 'failed';
       }
@@ -419,7 +425,6 @@
       status = 'uploading';
       render();
       let failure = '';
-      const categoryId = window.HSpaceCategories?.selectedFor(input.id);
       try {
         for (const file of selected) {
           if (!matches(snapshot)) {
@@ -430,12 +435,6 @@
             'file',
             file,
           );
-          if (categoryId) {
-            body.append(
-              'category_id',
-              categoryId,
-            );
-          }
           const result = await api(
             base(snapshot),
             {

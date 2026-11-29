@@ -25,6 +25,12 @@
       saved: 'Item restored.',
       parentDeleted: 'Restore the vehicle first.',
       confirmRestore: 'Restore {label}?',
+      purge: 'Delete permanently',
+      confirmPurge: 'Permanently delete “{label}”? This cannot be undone.',
+      confirmPurgeVehicle: 'Permanently delete vehicle “{label}”, its driver periods and all its attachments? This cannot be undone.',
+      purged: 'Item permanently deleted.',
+      cleanupPending: 'Item removed. Some files are queued for deletion.',
+      PURGE: 'Permanently deleted',
       CREATE: 'Added',
       DELETE: 'Deleted',
       RESTORE: 'Restored',
@@ -65,6 +71,12 @@
       'تُسجل الإضافات وتغيير الأسماء والحذف والاسترجاع الجديدة. هوية من أضاف السجلات القديمة غير معروفة.',
     olderActivity: 'تحميل عمليات أقدم',
     restore: 'استرجاع',
+    purge: 'حذف نهائي',
+    confirmPurge: 'حذف «{label}» نهائيًا؟ لا يمكن استرجاعه بعد الحذف.',
+    confirmPurgeVehicle: 'حذف السيارة «{label}» نهائيًا مع فترات عمل الشوفير وكل مرفقاتها؟ لا يمكن استرجاعها بعد الحذف.',
+    purged: 'تم الحذف النهائي.',
+    cleanupPending: 'تم حذف العنصر، وبعض الملفات بانتظار الحذف من القرص.',
+    PURGE: 'حذف نهائي',
     categoryInUse: 'هاي السيارة فيها مرفق بنفس التصنيف. احذفه أو غيّر تصنيفه قبل استرجاع هالمرفق.',
     unknown: 'غير معروف (سجل قديم)',
     createdBy: 'أضافه',
@@ -167,6 +179,7 @@
               'panel recycle-card',
             ),
               info = createElement('div');
+            card.dataset.attachmentName = item.label;
             const title = createElement(
               'h3',
               item.label,
@@ -176,8 +189,7 @@
               createElement(
                 'p',
                 getText(item.kind) +
-                  ' · ' +
-                  item.plate_number +
+                  (item.plate_number ? ' · ' + item.plate_number : '') +
                   (item.driver_name
                     ? ' · ' + getText('driverFiles') + ': ' + item.driver_name
                     : ''),
@@ -214,9 +226,29 @@
               'click',
               () => restore(item),
             );
+            const actions = createElement(
+              'div',
+              '',
+              'recycle-actions',
+            );
+            const purgeButton = createElement(
+              'button',
+              getText('purge'),
+              'button secondary danger',
+            );
+            purgeButton.type = 'button';
+            purgeButton.disabled = busy;
+            purgeButton.addEventListener(
+              'click',
+              () => purge(item),
+            );
+            actions.append(
+              button,
+              purgeButton,
+            );
             card.append(
               info,
-              button,
+              actions,
             );
             if (
               item.kind === 'cover'
@@ -236,7 +268,7 @@
                 'click',
                 () => removeCurrentPhoto(item),
               );
-              card.append(remove);
+              actions.append(remove);
             }
             return card;
           })
@@ -265,8 +297,7 @@
                 getText(event.action) +
                   ' · ' +
                   getText(event.entity_kind) +
-                  ' · ' +
-                  event.plate_number +
+                  (event.plate_number ? ' · ' + event.plate_number : '') +
                   (event.driver_name
                     ? ' · ' + getText('driverFiles') + ': ' + event.driver_name
                     : ''),
@@ -314,7 +345,7 @@
         events = history.events;
         more = events.length === 100;
       }
-    } catch (_) {
+    } catch {
       messageKey = 'failed';
     } finally {
       busy = false;
@@ -355,6 +386,34 @@
       await load();
     }
   }
+  async function purge(item) {
+    const prompt = getText(item.kind === 'vehicle' ? 'confirmPurgeVehicle' : 'confirmPurge');
+    if (
+      busy
+      || !window.confirm(prompt.replace(
+        '{label}',
+        () => item.label,
+      ))
+    ) {
+      return;
+    }
+    busy = true;
+    messageKey = '';
+    render();
+    try {
+      const result = await request(
+        '/api/recycle-bin/' + item.kind + '/' + item.id + '/',
+        { method: 'DELETE' },
+      );
+      messageKey = result.cleanup_pending ? 'cleanupPending' : 'purged';
+    } catch {
+      messageKey = 'failed';
+    } finally {
+      busy = false;
+      await load();
+    }
+  }
+
   async function removeCurrentPhoto(item) {
     if (
       busy
@@ -377,7 +436,7 @@
         },
       );
       messageKey = 'currentPhotoRemoved';
-    } catch (_) {
+    } catch {
       messageKey = 'failed';
     } finally {
       busy = false;

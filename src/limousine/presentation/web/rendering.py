@@ -2,15 +2,15 @@
 
 from functools import lru_cache
 from hashlib import sha256
+from pathlib import Path
 
 from starlette.templating import Jinja2Templates
 
-from limousine.config.runtime import ROOT
-
 from .security import SESSION_COOKIE, csrf_token, set_csrf_cookie, valid_csrf
 
-templates = Jinja2Templates(directory=str(ROOT / "src/limousine/presentation/web/templates"))
-STATIC_ROOT = ROOT / "src/limousine/presentation/web/static"
+WEB_ROOT = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=WEB_ROOT / "templates")
+STATIC_ROOT = WEB_ROOT / "static"
 
 
 @lru_cache(maxsize=128)

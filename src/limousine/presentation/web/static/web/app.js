@@ -221,7 +221,7 @@
     if (localStorage.getItem('limousine.language') === 'ar') {
       language = 'ar';
     }
-  } catch (_) {}
+  } catch {}
   let vehicles = [];
   let currentVehicle = null;
   const vehicleDrafts = new Map();
@@ -373,7 +373,7 @@
         `limousine.${key}`,
         value,
       );
-    } catch (_) {}
+    } catch {}
   }
   function announce(message) {
     getElement('announcement').textContent = message;
@@ -646,7 +646,7 @@
         language,
       );
       renderOwnerSuggestions();
-    } catch (_) {
+    } catch {
       /* Suggestions are optional; the detail form stays usable. */
     } finally {
       ownerSuggestionsLoading = false;
@@ -943,6 +943,25 @@
               'vehicle-card-actions',
             );
             actions.append(button);
+            if (vehicle.cover_url) {
+              const label = getText(
+                'viewPhoto',
+                { name: vehicle.plate_number },
+              );
+              const cover = element(
+                'a',
+                'icon-button card-photo-button',
+              );
+              cover.href = vehicle.cover_url;
+              cover.dataset.imagePreview = vehicle.plate_number;
+              cover.title = label;
+              cover.setAttribute(
+                'aria-label',
+                label,
+              );
+              cover.append(icon('eye'));
+              actions.append(cover);
+            }
             card.append(
               link,
               actions,
@@ -1325,6 +1344,11 @@
         getText('viewFile'),
       );
       link.href = file.preview_url;
+      if (photo) {
+        link.dataset.imagePreview = file.name;
+      } else {
+        link.dataset.documentPreview = file.name;
+      }
       link.target = '_blank';
       link.rel = 'noopener';
       link.setAttribute(
@@ -1387,11 +1411,13 @@
           'div',
           'file-row photo-row',
         );
+        row.dataset.attachmentName = file.name;
         const link = element(
           'a',
           'photo-link',
         );
         link.href = file.preview_url;
+        link.dataset.imagePreview = file.name;
         link.target = '_blank';
         link.rel = 'noopener';
         link.setAttribute(
@@ -1448,6 +1474,7 @@
           'div',
           'file-row',
         );
+        row.dataset.attachmentName = file.name;
         const info = element(
           'div',
           'file-info',
@@ -2248,7 +2275,7 @@
                   };
                   renderDetail(false);
                 }
-              } catch (_) {
+              } catch {
                 /* Keep the entered name available if refreshing fails. */
               }
             }

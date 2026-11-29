@@ -5,15 +5,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'desktop_tools.ps1')
 
 if (-not $PostgresBin) {
-    $postgresCandidates = @(
-        (Join-Path $projectRoot '.runtime\desktop-vendor\postgresql\pgsql\bin'),
-        'C:\Program Files\PostgreSQL\18\bin'
-    )
-    $PostgresBin = $postgresCandidates | Where-Object {
-        Test-Path -LiteralPath (Join-Path $_ 'initdb.exe')
-    } | Select-Object -First 1
+    $PostgresBin = Find-DesktopPostgresBin -ProjectRoot $projectRoot
 }
 if (
     -not $PostgresBin -or

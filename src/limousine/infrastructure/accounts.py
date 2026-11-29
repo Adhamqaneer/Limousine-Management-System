@@ -38,7 +38,7 @@ class PostgresAccountRepository:
                     encoded,
                 )
                 or not row
-                or username != OPERATOR_USERNAME
+                or username.casefold() != OPERATOR_USERNAME.casefold()
             ):
                 return None
             token = secrets.token_urlsafe(32)

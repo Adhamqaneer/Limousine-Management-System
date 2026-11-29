@@ -9,7 +9,7 @@
     if (localStorage.getItem('limousine.language') === 'ar') {
       language = 'ar';
     }
-  } catch (_) {}
+  } catch {}
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.lang = language;

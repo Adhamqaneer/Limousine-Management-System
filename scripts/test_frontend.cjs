@@ -19,10 +19,9 @@ const browserScripts = fs
   .readdirSync(browserDirectory)
   .filter((name) => name.endsWith('.js'))
   .sort();
-const testScripts = fs
-  .readdirSync(testsDirectory)
-  .filter((name) => name.endsWith('.cjs'))
-  .sort();
+const testScripts = fs.existsSync(testsDirectory)
+  ? fs.readdirSync(testsDirectory).filter((name) => name.endsWith('.cjs')).sort()
+  : [];
 let failures = 0;
 
 function runNode(nodeArguments) {
@@ -48,7 +47,11 @@ for (const name of testScripts) runNode([path.join(
   name,
 )]);
 
-console.log(
-  `${browserScripts.length} browser scripts and ${testScripts.length} frontend test files checked.`,
-);
+if (testScripts.length) {
+  console.log(
+    `${browserScripts.length} browser scripts and ${testScripts.length} frontend test files checked.`,
+  );
+} else {
+  console.log(`${browserScripts.length} browser scripts checked. Local frontend tests are unavailable.`);
+}
 process.exitCode = failures ? 1 : 0;

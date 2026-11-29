@@ -24,9 +24,12 @@ def attachment_payload(item):
         "preview_url": base + "/preview/",
         "manage_url": base + "/",
     }
-    if not isinstance(
-        item,
-        OfficeAttachment,
+    if (
+        not isinstance(
+            item,
+            OfficeAttachment,
+        )
+        and item.driver_assignment_id is None
     ):
         payload["category_id"] = item.category_id
     return payload

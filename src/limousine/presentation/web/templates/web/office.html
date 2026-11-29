@@ -1,3 +1,4 @@
+{% from 'web/_attachment_search.html' import attachment_search %}
 <!doctype html>
 <html lang="en" dir="ltr" data-theme="dark">
   <head>
@@ -10,7 +11,10 @@
     <script src="{{ static('web/appearance.js') }}"></script>
     <script src="{{ static('web/page-tools.js') }}" defer></script>
     <script src="{{ static('web/office-files.js') }}" defer></script>
+    <script src="{{ static('web/search.js') }}" defer></script>
+    <script src="{{ static('web/attachment-search.js') }}" defer></script>
     <script src="{{ static('web/attachment-scroll.js') }}" defer></script>
+    <script src="{{ static('web/image-preview.js') }}" defer></script>
     <script src="{{ static('web/interactions.js') }}" defer></script>
   </head>
   <body class="workspace-page">
@@ -50,6 +54,7 @@
                 <h2 id="office-{{ kind }}-title" data-office-i18n="{{ kind }}">{{ label }}</h2>
               </div>
               <div class="attachment-section-actions">
+                {{ attachment_search('office-' ~ kind ~ '-list', kind) }}
                 <a
                   class="button secondary"
                   id="office-{{ kind }}-zip"
@@ -125,5 +130,6 @@
         </div>
       </form>
     </dialog>
+    {% include 'web/_image_preview.html' %}
   </body>
 </html>

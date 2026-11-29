@@ -2,7 +2,7 @@
 
 import logging
 import re
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import PurePosixPath
 
 import psycopg
@@ -23,6 +23,22 @@ from .security import require_csrf
 from .serializers import attachment_payload, vehicle_payload
 
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def _cleanup_failed_upload(
+    app,
+    storage_key,
+    warning,
+):
+    try:
+        yield
+    except Exception:
+        try:
+            app.state.cleanup.discard(storage_key)
+        except (OSError, psycopg.Error):
+            logger.warning(warning)
+        raise
 
 
 class UploadAdapter:
@@ -99,17 +115,11 @@ def _store_upload(
         else None
     )
     folder_options = {"directory": directory} if directory else {}
+    save = store.save_card_photo if cover else store.save
     try:
-        saved = (
-            store.save_card_photo(
-                UploadAdapter(upload),
-                **folder_options,
-            )
-            if cover
-            else store.save(
-                UploadAdapter(upload),
-                **folder_options,
-            )
+        saved = save(
+            UploadAdapter(upload),
+            **folder_options,
         )
     except (AttachmentTooLarge, ImageDimensionsTooLarge):
         raise
@@ -119,7 +129,11 @@ def _store_upload(
             str(exc),
             400,
         )
-    try:
+    with _cleanup_failed_upload(
+        app,
+        saved.storage_key,
+        "Failed to clean an unsuccessful upload.",
+    ):
         if cover:
             service.replace_cover(
                 vehicle_id,
@@ -139,12 +153,6 @@ def _store_upload(
                 **({"category_id": category_id} if category_id is not None else {}),
                 **({"assignment_id": assignment_id} if assignment_id is not None else {}),
             )
-    except Exception:
-        try:
-            app.state.cleanup.discard(saved.storage_key)
-        except (OSError, psycopg.Error):
-            logger.warning("Failed to clean an unsuccessful upload.")
-        raise
     return JSONResponse(
         (
             {
@@ -173,7 +181,10 @@ async def upload_request(
         max_files=1,
         max_fields=2,
     ) as form:
-        upload, category_id = category_upload_form(form)
+        if assignment_id is None:
+            upload, category_id = category_upload_form(form)
+        else:
+            upload, category_id = upload_form_file(form), None
         return await run_in_threadpool(
             store_upload,
             app,
@@ -316,15 +327,20 @@ def preview_item(
     user,
 ):
     extension = PurePosixPath(item.storage_key).suffix.lower()
+    embedded = request.query_params.get("embedded") == "1"
     if extension not in (".docx", ".xlsx"):
-        return file_response(
+        response = file_response(
             app,
             item.storage_key,
             item.original_name,
             True,
         )
+        if embedded:
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return response
     context = {
         "attachment": attachment_payload(item),
+        "embedded": embedded,
         "office_context": isinstance(
             item,
             OfficeAttachment,
@@ -338,12 +354,19 @@ def preview_item(
             )
     except PreviewUnavailable:
         context["unavailable"] = True
-    return render_page(
+    response = render_page(
         request,
         "document_preview.html",
         context,
         user=user,
     )
+    if embedded:
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; frame-ancestors 'self'; "
+            "base-uri 'self'; form-action 'self'"
+        )
+    return response
 
 
 def store_office_upload(
@@ -366,7 +389,11 @@ def _store_office_upload(
     actor,
 ):
     saved = app.state.store.save_office_file(UploadAdapter(upload))
-    try:
+    with _cleanup_failed_upload(
+        app,
+        saved.storage_key,
+        "Failed to clean an unsuccessful office upload.",
+    ):
         item = app.state.office.add(
             saved.storage_key,
             saved.original_name,
@@ -374,12 +401,6 @@ def _store_office_upload(
             saved.size,
             actor,
         )
-    except Exception:
-        try:
-            app.state.cleanup.discard(saved.storage_key)
-        except (OSError, psycopg.Error):
-            logger.warning("Failed to clean an unsuccessful office upload.")
-        raise
     return JSONResponse(
         {"attachment": attachment_payload(item)},
         status_code=201,

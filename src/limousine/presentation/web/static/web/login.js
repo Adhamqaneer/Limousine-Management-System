@@ -41,7 +41,7 @@
         'limousine.' + key,
         value,
       );
-    } catch (_) {}
+    } catch {}
   }
   function apply() {
     const arabic = language === 'ar',

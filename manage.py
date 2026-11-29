@@ -52,9 +52,12 @@ def main():
     elif args.command == "test":
         import unittest
 
+        test_directory = ROOT / "tests"
+        if not test_directory.is_dir():
+            parser.error("This command requires the private local tests directory.")
         result = unittest.TextTestRunner(verbosity=2).run(
             unittest.defaultTestLoader.discover(
-                str(ROOT / "tests"),
+                str(test_directory),
                 top_level_dir=str(ROOT),
             )
         )

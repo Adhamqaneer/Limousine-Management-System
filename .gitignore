@@ -15,19 +15,36 @@ venv/
 .deps/
 .local/
 .agents/
+.codex/
+.aws/
+.impeccable/
 skills-lock.json
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 .idea/
 .vscode/
+node_modules/
+
+# Private development checks
+/tests/
+/scripts/verify_*.py
 
 # Generated files and local data
+/dist/
 staticfiles/
 media/
 backups/
+H SPACE *.zip
+.hspace-*.partial
 logs/
 *.log
 *.sqlite3
+*.dump
+*.pgdump
+*.backup
+*.exe
+*.msi
 .DS_Store
 Thumbs.db

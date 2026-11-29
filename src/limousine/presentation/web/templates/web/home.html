@@ -1,3 +1,4 @@
+{% from 'web/_attachment_search.html' import attachment_search %}
 <!doctype html>
 <html lang="en" dir="ltr" data-theme="dark">
   <head>
@@ -16,7 +17,9 @@
     <script src="{{ static('web/app.js') }}" defer></script>
     <script src="{{ static('web/drivers.js') }}" defer></script>
     <script src="{{ static('web/driver-files.js') }}" defer></script>
+    <script src="{{ static('web/attachment-search.js') }}" defer></script>
     <script src="{{ static('web/attachment-scroll.js') }}" defer></script>
+    <script src="{{ static('web/image-preview.js') }}" defer></script>
     <script src="{{ static('web/interactions.js') }}" defer></script>
   </head>
   <body class="workspace-page">
@@ -397,6 +400,7 @@
                 </p>
               </div>
               <div class="attachment-section-actions">
+                {{ attachment_search('photo-grid', 'photos', 'vehicle') }}
                 <a
                   id="download-photos"
                   class="button secondary small"
@@ -444,6 +448,7 @@
                 </p>
               </div>
               <div class="attachment-section-actions">
+                {{ attachment_search('file-list', 'files', 'vehicle') }}
                 <a
                   id="download-files"
                   class="button secondary small"
@@ -625,6 +630,7 @@
         Identity, licence and other documents stay with this driver period, including after it ends.
       </p>
       <div class="driver-files-toolbar">
+        {{ attachment_search('driver-files-list', 'attachments', 'driver') }}
         <button
           id="driver-files-add"
           type="button"
@@ -725,5 +731,6 @@
         </div>
       </form>
     </dialog>
+    {% include 'web/_image_preview.html' %}
   </body>
 </html>

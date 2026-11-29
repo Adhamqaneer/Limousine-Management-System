@@ -112,12 +112,12 @@ def register_routes(app):
         )
         return {"category": {key: row[key] for key in ("id", "name", "code", "is_other")}}
 
-    async def classify(
-        request,
-        user,
-        vehicle_id,
-        attachment_id,
-        assignment_id=None,
+    @app.patch("/api/vehicles/{vehicle_id}/attachments/{attachment_id}/category/")
+    async def classify_vehicle(
+        vehicle_id: int,
+        attachment_id: int,
+        request: Request,
+        user=Depends(current_user),
     ):
         payload = await category_form(
             request,
@@ -130,38 +130,5 @@ def register_routes(app):
             attachment_id,
             payload["category_id"],
             user,
-            assignment_id,
         )
         return {"attachment": attachment_payload(vehicle_attachment(row))}
-
-    @app.patch("/api/vehicles/{vehicle_id}/attachments/{attachment_id}/category/")
-    async def classify_vehicle(
-        vehicle_id: int,
-        attachment_id: int,
-        request: Request,
-        user=Depends(current_user),
-    ):
-        return await classify(
-            request,
-            user,
-            vehicle_id,
-            attachment_id,
-        )
-
-    @app.patch(
-        "/api/vehicles/{vehicle_id}/drivers/{assignment_id}/attachments/{attachment_id}/category/"
-    )
-    async def classify_driver(
-        vehicle_id: int,
-        assignment_id: int,
-        attachment_id: int,
-        request: Request,
-        user=Depends(current_user),
-    ):
-        return await classify(
-            request,
-            user,
-            vehicle_id,
-            attachment_id,
-            assignment_id,
-        )

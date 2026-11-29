@@ -324,7 +324,7 @@
           )
         : payload.vehicles;
       state = '';
-    } catch (_) {
+    } catch {
       state = 'failedReport';
     } finally {
       loading = false;

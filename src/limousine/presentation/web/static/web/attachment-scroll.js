@@ -24,9 +24,10 @@
     const resizeObserver = new ResizeObserver(updateHeight);
     function updateRows() {
       resizeObserver.disconnect();
-      const scrollable = list.children.length > visibleRows;
+      const rows = Array.from(list.children).filter((row) => !row.hidden);
+      const scrollable = rows.length > visibleRows;
       list.tabIndex = scrollable ? 0 : -1;
-      observedRows = scrollable ? Array.from(list.children).slice(
+      observedRows = scrollable ? rows.slice(
         0,
         visibleRows,
       ) : [];
@@ -45,7 +46,11 @@
 
     new MutationObserver(updateRows).observe(
       list,
-      { childList: true },
+      {
+        childList: true,
+        subtree: true,
+        attributeFilter: ['hidden'],
+      },
     );
     updateRows();
   }

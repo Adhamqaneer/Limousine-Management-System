@@ -19,6 +19,7 @@ from limousine.infrastructure.categories import (
     resolve_upload_category,
 )
 from limousine.infrastructure.drivers import seed_driver
+from limousine.infrastructure.media_layout import MEDIA_LOCK_ID
 from limousine.infrastructure.media_paths import vehicle_directory
 
 
@@ -751,6 +752,109 @@ class PostgresVehicleRepository:
                 row["plate_number"] if kind == "vehicle" else row["original_name"],
             )
 
+    def purge_item(
+        self,
+        kind,
+        item_id,
+        actor,
+    ):
+        require_actor(actor)
+        validate_kind(kind)
+        with self.database.connect() as connection:
+            connection.execute(
+                "SELECT pg_advisory_xact_lock(%s)",
+                (MEDIA_LOCK_ID,),
+            )
+            PostgresCategoryRepository._lock(connection)
+            connection.execute("SET LOCAL hspace.permanent_delete = 'on'")
+            if kind == "vehicle":
+                label, keys = self._purge_vehicle(
+                    connection,
+                    item_id,
+                )
+                vehicle_id = item_id
+            else:
+                label, keys, vehicle_id = self._purge_file(
+                    connection,
+                    kind,
+                    item_id,
+                )
+            keys = sorted(set(keys))
+            for key in keys:
+                connection.execute(
+                    "INSERT INTO hspace_file_cleanup(storage_key) VALUES (%s) ON CONFLICT DO NOTHING",
+                    (key,),
+                )
+            self._event(
+                connection,
+                actor,
+                kind,
+                item_id,
+                vehicle_id,
+                "PURGE",
+                label,
+            )
+        return keys
+
+    def _purge_vehicle(
+        self,
+        connection,
+        vehicle_id,
+    ):
+        vehicle = self._lock_vehicle(
+            connection,
+            vehicle_id,
+            deleted=True,
+        )
+        keys = []
+        for table in ("limo_attachment", "limo_vehicle_cover"):
+            rows = connection.execute(
+                sql.SQL("DELETE FROM {} WHERE vehicle_id=%s RETURNING storage_key").format(
+                    sql.Identifier(table)
+                ),
+                (vehicle_id,),
+            ).fetchall()
+            keys.extend(row["storage_key"] for row in rows)
+        connection.execute(
+            "DELETE FROM hspace_driver_assignment WHERE vehicle_id=%s",
+            (vehicle_id,),
+        )
+        connection.execute(
+            "DELETE FROM limo_vehicle WHERE id=%s",
+            (vehicle_id,),
+        )
+        return vehicle["plate_number"], keys
+
+    @staticmethod
+    def _purge_file(
+        connection,
+        kind,
+        item_id,
+    ):
+        table = sql.Identifier({
+            "attachment": "limo_attachment",
+            "cover": "limo_vehicle_cover",
+            "office": "hspace_office_attachment",
+        }[kind])
+        if kind != "office":
+            connection.execute(
+                sql.SQL("""SELECT v.id FROM limo_vehicle v JOIN {} t ON t.vehicle_id=v.id
+                           WHERE t.id=%s AND t.is_deleted FOR UPDATE OF v""").format(table),
+                (item_id,),
+            ).fetchone()
+        vehicle_column = sql.SQL("NULL AS vehicle_id" if kind == "office" else "vehicle_id")
+        row = connection.execute(
+            sql.SQL("""DELETE FROM {} WHERE id=%s AND is_deleted
+                       RETURNING original_name,storage_key,{}""").format(
+                table,
+                vehicle_column,
+            ),
+            (item_id,),
+        ).fetchone()
+        if not row:
+            raise NotFound("Deleted item not found.")
+        return row["original_name"], [row["storage_key"]], row["vehicle_id"]
+
     def list_activity(
         self,
         before=None,
@@ -759,7 +863,12 @@ class PostgresVehicleRepository:
             return connection.execute(
                 """
                     SELECT a.id,a.vehicle_id,a.entity_kind,a.entity_id,a.action,a.actor_name,a.label,a.reason,
-                           a.created_at,v.plate_number,d.driver_name
+                           a.created_at,COALESCE(v.plate_number,(
+                               SELECT p.label FROM hspace_activity p
+                               WHERE p.vehicle_id=a.vehicle_id AND p.entity_kind='vehicle'
+                                   AND p.action='PURGE'
+                               ORDER BY p.id DESC LIMIT 1
+                           )) AS plate_number,d.driver_name
                     FROM hspace_activity a
                     LEFT JOIN limo_vehicle v ON v.id=a.vehicle_id
                     LEFT JOIN limo_attachment f ON a.entity_kind='attachment'

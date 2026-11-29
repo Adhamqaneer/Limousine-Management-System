@@ -69,7 +69,10 @@ def configure_http(
             )
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
+        response.headers.setdefault(
+            "X-Frame-Options",
+            "DENY",
+        )
         response.headers["Referrer-Policy"] = "same-origin"
         if not request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "private, no-store"

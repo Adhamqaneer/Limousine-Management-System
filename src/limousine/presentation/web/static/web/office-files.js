@@ -215,6 +215,7 @@
               '',
               'attachment-name',
             );
+          row.dataset.attachmentName = item.name;
           const title = node(
             'span',
             item.name,
@@ -267,6 +268,7 @@
               'photo-link',
             );
             link.href = item.preview_url;
+            link.dataset.imagePreview = item.name;
             link.target = '_blank';
             link.rel = 'noopener';
             link.setAttribute(
@@ -296,6 +298,11 @@
             'button secondary',
           );
           view.href = item.preview_url;
+          if (item.kind === 'image') {
+            view.dataset.imagePreview = item.name;
+          } else {
+            view.dataset.documentPreview = item.name;
+          }
           view.target = '_blank';
           view.rel = 'noopener';
           view.setAttribute(
@@ -370,7 +377,7 @@
     try {
       items = (await request('/api/office/attachments/')).attachments;
       loaded = true;
-    } catch (_) {
+    } catch {
       message = 'loadFailed';
     } finally {
       busy = false;
@@ -456,7 +463,7 @@
       );
       items = items.filter((value) => value.id !== item.id);
       message = 'deleted';
-    } catch (_) {
+    } catch {
       message = 'failed';
     } finally {
       busy = false;
@@ -540,7 +547,7 @@
         if (error.status === 409) {
           try {
             items = (await request('/api/office/attachments/')).attachments;
-          } catch (_) {
+          } catch {
             /* Keep draft and error visible. */
           }
         }

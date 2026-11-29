@@ -208,7 +208,7 @@
           const data = await response.json();
           error.field = data.error?.field;
           error.reason = data.error?.reason;
-        } catch (_) {}
+        } catch {}
       }
       throw error;
     }
@@ -541,7 +541,7 @@
       changes = payload.corrections || [];
       loaded = true;
       statusKey = rows.length ? '' : 'empty';
-    } catch (_) {
+    } catch {
       if (id === requestId) {
         statusKey = 'failed';
       }

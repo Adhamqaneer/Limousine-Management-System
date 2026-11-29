@@ -6,16 +6,24 @@ Use the Python interpreter configured for the project; on this checkout that can
 
 | Command | What it checks |
 | --- | --- |
-| python manage.py check | Imports FastAPI and compiles all eight page templates |
-| python manage.py test | Isolated Python domain/service/HTTP/storage tests |
-| node scripts/test_frontend.cjs | Browser-script syntax and all frontend harnesses; no npm install |
+| python manage.py check | Imports FastAPI and compiles all page templates |
+| python manage.py test | Isolated Python domain/service/HTTP/storage checks with the private local test suite |
+| node scripts/test_frontend.cjs | Browser-script syntax and any available local frontend harnesses, without npm |
 | python scripts/check_readme.py | Implementation changes include a README update |
 | python scripts/check_database.py | Read-only local schema/role/index/constraint/file audit |
 | git diff --check | Whitespace problems in the patch |
 
 Keep Python at four-space indentation and web files at two spaces (see .editorconfig). Use one parameter per line for Python and JavaScript definitions with multiple parameters, including `self`, and one argument per line in calls with multiple arguments. Use trailing commas where the language permits them. Put each clause of a compound condition on its own line. Keep validation and transaction decisions explicit. Black, Ruff and Prettier are local authoring tools. Keep comments that explain boundaries or security decisions.
 
+## Local data maintenance
+
+Stop the browser server before running `python manage.py migrate` in the intended environment. The current schema is 15. When an upgrade requires a backup, the command writes it before applying changes. The desktop launcher handles upgrades for its own profile. Setup of the office account prompts for a password when needed.
+
+Use `python manage.py setpassword` to replace the office password and revoke existing sessions. Use `python manage.py cleanupfiles` to retry queued file removals. The file cleanup checks surviving references before deleting anything, including files that can be recovered from Deleted items.
+
 ## Optional real-database verification
+
+The full test suites, fixture verifiers and design-detector settings are kept in the private development checkout. The GitHub checkout still supports the FastAPI, template, JavaScript syntax and README checks.
 
 These scripts are for the intended local database while the app is idle. They may back up/upgrade an older schema, create rollback-only fixtures and use temporary media. Rollback can still advance sequences. Read their scope before running:
 

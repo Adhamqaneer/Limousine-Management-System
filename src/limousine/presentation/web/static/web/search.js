@@ -1,4 +1,4 @@
-/* Presentation-only ranking of the already authenticated vehicle list. */
+/* Presentation-only ranking of authenticated vehicle and attachment lists. */
 (() => {
   'use strict';
 
@@ -79,6 +79,101 @@
     /[\s\-–—]/g,
     '',
   );
+  const wordsIn = (value) => value.match(/[\p{L}\p{N}]+/gu) || [];
+  const queryWords = (query) => query.length <= 160 ? wordsIn(query) : [];
+
+  function scoreWords(
+    tokens,
+    text,
+    words,
+    plate = '',
+  ) {
+    let score = 0;
+    for (const token of tokens) {
+      if (
+        words.includes(token)
+        || plate === token
+      ) {
+        continue;
+      }
+      if (
+        text.includes(token)
+        || plate.includes(token)
+      ) {
+        score += 1;
+        continue;
+      }
+      // Never guess numeric tokens or short words.
+      if (
+        /\p{N}/u.test(token)
+        || token.length < 4
+      ) {
+        return Infinity;
+      }
+      const limit = token.length >= 8 ? 2 : 1;
+      const best = Math.min(
+        ...words
+          .filter((word) => (
+            !/\p{N}/u.test(word)
+            && Math.abs(word.length - token.length) <= limit
+          ))
+          .map((word) => distance(
+            token,
+            word,
+          )),
+        Infinity,
+      );
+      if (best > limit) {
+        return Infinity;
+      }
+      score += 10 + best;
+    }
+    return score;
+  }
+
+  function byScore(
+    first,
+    second,
+  ) {
+    return first.score - second.score || first.index - second.index;
+  }
+
+  function searchNames(
+    names,
+    input,
+  ) {
+    const query = normalize(input);
+    if (!query) {
+      return names.map((
+        _,
+        index,
+      ) => index);
+    }
+    const tokens = queryWords(query);
+    if (!tokens.length) {
+      return [];
+    }
+    const ranked = [];
+    names.forEach((
+      name,
+      index,
+    ) => {
+      const text = normalize(name);
+      const score = scoreWords(
+        tokens,
+        text,
+        wordsIn(text),
+      );
+      if (Number.isFinite(score)) {
+        ranked.push({
+          index,
+          score: text === query ? -1 : score,
+        });
+      }
+    });
+    return ranked.sort(byScore).map((item) => item.index);
+  }
+
   const cache = new WeakMap();
   function prepared(vehicle) {
     let data = cache.get(vehicle);
@@ -96,7 +191,7 @@
         rawPlate: vehicle.plate_number,
         type,
         plate,
-        words: type.match(/[\p{L}\p{N}]+/gu) || [],
+        words: wordsIn(type),
       };
       cache.set(
         vehicle,
@@ -113,10 +208,7 @@
     if (!query) {
       return vehicles.slice();
     }
-    if (query.length > 160) {
-      return [];
-    }
-    const tokens = query.match(/[\p{L}\p{N}]+/gu) || [];
+    const tokens = queryWords(query);
     if (!tokens.length) {
       return [];
     }
@@ -141,45 +233,12 @@
         }
         return;
       }
-      let score = 0;
-      for (const token of tokens) {
-        if (
-          words.includes(token)
-          || plate === token
-        ) {
-          continue;
-        }
-        if (
-          type.includes(token)
-          || plate.includes(token)
-        ) {
-          score += 1;
-          continue;
-        }
-        // Never guess numeric/model/plate tokens, or short words.
-        if (
-          /\p{N}/u.test(token)
-          || token.length < 4
-        ) {
-          score = Infinity;
-          break;
-        }
-        const limit = token.length >= 8 ? 2 : 1;
-        const best = Math.min(
-          ...words
-            .filter((word) => !/\p{N}/u.test(word) && Math.abs(word.length - token.length) <= limit)
-            .map((word) => distance(
-              token,
-              word,
-            )),
-          Infinity,
-        );
-        if (best > limit) {
-          score = Infinity;
-          break;
-        }
-        score += 10 + best;
-      }
+      let score = scoreWords(
+        tokens,
+        type,
+        words,
+        plate,
+      );
       if (Number.isFinite(score)) {
         if (
           type === query
@@ -198,14 +257,12 @@
       }
     });
     return ranked
-      .sort((
-        a,
-        b,
-      ) => a.score - b.score || a.index - b.index)
+      .sort(byScore)
       .map((item) => item.vehicle);
   }
   globalThis.HSpaceSearch = Object.freeze({
     search,
+    searchNames,
     normalize,
   });
 })();

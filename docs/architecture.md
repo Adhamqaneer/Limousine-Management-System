@@ -43,7 +43,7 @@ All eight fields are text; leading zeroes matter. Creation requires type and pla
 
 Arabic combining marks are allowed after a letter. Unrelated edits preserve legacy values; changed fields use current validation.
 
-## PostgreSQL tables (schema 14)
+## PostgreSQL tables (schema 15)
 
 | Table | Purpose |
 | --- | --- |
@@ -59,7 +59,7 @@ Arabic combining marks are allowed after a letter. Unrelated edits preserve lega
 | hspace_attachment_category | Canonical document types, protected Other and merge destinations |
 | hspace_category_alias | Global unique normalized names mapped to canonical types |
 | hspace_activity | Immutable CREATE/RENAME/DELETE/RESTORE/LABEL/ALIAS/MERGE actor events |
-| hspace_file_cleanup | Retry queue for unreferenced failed uploads |
+| hspace_file_cleanup | Retry queue for unreferenced files |
 | hspace_schema_migration | Applied schema versions |
 
 Migrations are transactional/idempotent and restricted to the configured loopback limousine_local database. Existing upgrades require a private pg_dump backup. Foreign keys, metadata/deletion checks, partial unique indexes and retention triggers protect relationships/history. The local role owns its schema; this is not independently tamper-proof audit storage.
@@ -70,9 +70,11 @@ Schema 13 backs up the database and raises the size checks for vehicle and drive
 
 Schema 14 indexes vehicle numbers and guards new and changed numbers in PostgreSQL, including concurrent requests. Comparison uses the stored number, preserving hyphens and leading zeros. Deleted vehicles keep their numbers. Existing duplicates keep their records and can be corrected to unused numbers. Duplicate assignments return `vehicle_number_in_use` (409).
 
+Schema 15 adds an authenticated, CSRF-protected permanent deletion for items in Deleted items. PostgreSQL requires a transaction-local purge flag and a deleted item or deleted parent vehicle. Vehicle purge removes linked attachments and driver assignments. Activity and immutable driver change events keep their historical IDs and snapshots. The transaction queues file keys and records the actor. Unreferenced originals are removed after commit, with retries for files that are still locked.
+
 ## Invariants
 
-- Sessions expire after 12 hours. Changing the office password revokes existing sessions. Cookies are HttpOnly; mutations require signed, session-bound CSRF.
+- Sessions expire eight hours after sign-in. Schema 15 shortens remaining sessions by four hours to match the new lifetime. Username comparison ignores capitalization. Changing the office password revokes existing sessions. Cookies are HttpOnly and mutations require signed, session-bound CSRF.
 - The signed-in operator can delete and restore. Metadata and file bytes remain. Parent restoration does not undo separate child deletion.
 - Driver documents use a composite period/vehicle foreign key; NULL assignment means the vehicle gallery. Office documents use their own table and a nullable-vehicle activity scope.
 - Driver changes lock the vehicle first, update period/current cache and append snapshots atomically. Unknown starts stay unknown. ended_on is exclusive; the displayed last working day is inclusive. Gaps before replacements are supported.
@@ -90,9 +92,9 @@ Schema 9 widens file-key checks without adding tables. It accepts existing keys 
 
 ## Attachment classification and ZIP downloads
 
-Schema 10 adds non-null category foreign keys to vehicle, driver and office attachments, defaulting existing records to Other. The classification feature now applies to vehicle and driver attachments. Office uploads rely on the database default and office API responses omit the category. The existing office column and historical values are retained for schema compatibility. Names and aliases share a unique normalized registry (Unicode normalization, Arabic alef/marks/tatweel, case and punctuation). Similarity suggestions use canonical names and aliases. The signed-in operator decides whether similar names have the same meaning. Other cannot absorb named types or be merged.
+Schema 10 adds non-null category foreign keys to vehicle, driver and office attachments, defaulting existing records to Other. Classification applies to vehicle gallery attachments. Driver and office uploads use Other internally and their API responses omit the category. Historical category values for both scopes remain stored. Names and aliases share a unique normalized registry (Unicode normalization, Arabic alef/marks/tatweel, case and punctuation). Similarity suggestions use canonical names and aliases. The signed-in operator decides whether similar names have the same meaning. Other cannot absorb named types or be merged.
 
-Category writes and classified uploads acquire the same transaction advisory lock before resolving a category. Merges move active and deleted vehicle and driver attachment references and all aliases atomically, retain source category rows and append actor events. Stale upload IDs resolve through the merge chain. Original bytes, filenames, driver periods and deletion state do not change. This feature does not provide category deletion or an automatic merge undo.
+Category writes and classified uploads acquire the same transaction advisory lock before resolving a category. Merges move active and deleted vehicle gallery attachment references and all aliases atomically, retain source category rows and append actor events. Stale upload IDs resolve through the merge chain. Driver and office attachment references keep their historical values. Original bytes, filenames, driver periods and deletion state do not change. This feature does not provide category deletion or an automatic merge undo.
 
 The category download accepts explicit vehicle/category IDs, checks active parents and gallery-only attachments in a read-only repeatable snapshot, then builds one temporary ZIP. Driver/office files and card covers remain independent. Limits: 500 vehicles, 50 types, 1000 files and 1 GiB of original bytes per download. All supported original formats are included without rendering or conversion.
 

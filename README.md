@@ -1,100 +1,64 @@
 # H SPACE
 
-A private vehicle-management website for a car office. It runs locally with FastAPI and PostgreSQL, in English or Arabic, with light and dark themes.
+H SPACE is a local Windows application for managing a vehicle office. It brings vehicle records, driver history and office documents together so staff can find a record, check what is missing and print or export what they need.
 
-Sign in with the office account, **H space**, to manage vehicle records, driver periods, private photos and documents, and to view activity or restore deleted items. Reports print selected vehicle fields or driver history, with optional office letterhead. Office files are separate from vehicle and driver documents.
+The interface supports English and Arabic, including right-to-left layout, with light and dark themes. The desktop window uses pywebview and WebView2 to show the same FastAPI and Jinja interface available in a local browser. PostgreSQL stores records and file metadata. JavaScript handles the interactive screens.
 
-On **Print vehicle data**, select fields in the order you want them to appear in the preview, on paper or in the PDF.
+## Install on Windows
 
-On **Office files**, add photos or files directly and download each section as a ZIP.
+Run **`H-SPACE-Setup.exe`** on an x64 Windows 10 or 11 computer. From a local build, find the installer under `dist\`. It adds a **H SPACE** shortcut to the desktop and Start menu. If WebView2 is missing, the installer downloads it from Microsoft.
 
-Vehicle, office and driver attachment lists show their first three rows before scrolling internally. Other long lists also scroll within their sections. Report previews scroll on screen and print all rows.
+On first launch, choose a password for the office account, **H space**. If the office already has a backup, choose **Backup → Restore backup** from the Windows menu before setting up a new account. A new installation starts with an empty profile and initializes its own PostgreSQL database.
 
-When adding a vehicle, use Arabic or English letters and spaces for its type. A new or changed vehicle number requires English digits with at least one hyphen between digit groups, such as `50-31142`. A number assigned to another record cannot be used, including while that record is in Deleted items.
+## Use H SPACE
 
-## Download attachments by type
+- **Vehicles** — Search by plate or type, then narrow the list by owner, model year or vehicle type. Enter new plates with English digits and a hyphen, like `50-31142`. Plates stay reserved while the vehicle is in Deleted items.
+- **Driver history** — Record handovers and corrections through dated driver periods. Attach each driver's documents to the relevant period.
+- **Photos and files** — Search by name or open a preview with **View**. Vehicle gallery attachments can be classified after upload. **Download attachments** uses the current vehicle search and filters to show which documents are available or missing and download the originals in a ZIP.
+- **Reports** — Print vehicle data with fields in the order you selected them, or print a driver's history. Both reports support the office letterhead.
+- **Deleted items** — Restore items, review the activity history or permanently delete selected items after confirmation.
 
-Add photos or files to a vehicle, then click the category beside an uploaded attachment to classify it. Vehicle uploads start as Other. Vehicle license, Direction card and Customs declaration are available by default. A named type permits one active attachment per vehicle across Photos and Files. Other permits multiple. In the category dialog, choose Other and enter a new type name to add a permanent shared choice. Other stays last.
+The username is case-insensitive, the password is case-sensitive, and a session lasts eight hours from sign-in. Uploads allow up to 25 MB per file, with a 40-megapixel limit for images.
 
-On Vehicles, click **Download attachments**, select the document types, review the per-vehicle Available/Missing table, then click **Download ZIP**. The current search/filters apply; without filters this includes all vehicles. Each vehicle has a folder named by its plate, containing the original files in every supported format. Missing document types are listed in _missing-documents.txt inside the ZIP. Existing vehicle-data and driver-history printing is unchanged.
+### Back up and restore
 
-## Requirements
+In the desktop window, open **Backup → Create backup** and pick a destination, such as a USB drive. H SPACE saves a dated ZIP containing the database and the original attachments. You can browse the files and read the exported CSV tables separately. Keep the ZIP private because it contains office data.
 
-- Python 3.12+ and PostgreSQL 14+, running locally.
-- A current browser. Node.js 22+ is needed only for frontend tests.
-- Python dependencies in [requirements.txt](requirements.txt).
+To recover on another computer, open **Backup → Restore backup**, select the ZIP and confirm. Sign in with the password in use when that backup was made.
 
-## First setup
+## Run from source
 
-From the project folder in PowerShell:
+The browser version requires Python 3.12+ and a local PostgreSQL 14+ server. Set up and start a fresh checkout from PowerShell.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe scripts/setup_local.py
-```
-
-Setup asks privately for the PostgreSQL administrator password and the password for **H space**. It creates the dedicated local database and role, writes `.env` and applies the schema. The office password is stored as a hash in PostgreSQL.
-
-This checkout already has `.env`; continue using it. Connection settings are `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT`. Setup also generates `HSPACE_SECRET_KEY`. The environment defaults to local.
-
-## Upgrade an existing installation
-
-Stop the local server and run `python manage.py migrate` with the project's configured interpreter. Enter and confirm the password for **H space** when prompted. Schema 12 backs up the existing database first, revokes old sessions and retires the former sign-ins. Existing records, files and the names on past activity entries are retained. Restart the server and sign in as **H space**.
-
-## Run
-
-```powershell
 .\scripts\run.ps1
 ```
 
-Open **http://127.0.0.1:8000/**. The launcher selects `.venv`, then the checkout's private `.runtime` Python, then system Python. Stop the server with **Ctrl+C** in its terminal. Closing the browser does not stop it.
+Setup asks privately for the PostgreSQL administrator password and your chosen H SPACE password. It provisions the application database and writes the local `.env` with `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` and `HSPACE_SECRET_KEY`. Open **http://127.0.0.1:8000/**. Press **Ctrl+C** in the terminal to stop the server.
 
-Alternatively, use `python manage.py runserver` with the configured interpreter. Development stays on loopback. Refresh after UI updates; restart after Python changes.
+For the Windows desktop preview, install [requirements-desktop.txt](requirements-desktop.txt) in the same Python environment and run the command below. The preview requires WebView2 and PostgreSQL binaries. See the [desktop guide](docs/desktop.md) for runtime paths, testing profiles and the PyInstaller/Inno Setup build instructions.
 
-## Windows desktop preview
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_desktop.ps1
+```
 
-Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_desktop.ps1` on this development computer. On a fresh checkout, install `requirements-desktop.txt` in the configured Python environment first. The preview requires WebView2 and PostgreSQL binaries. Pass `-PostgresBin` if PostgreSQL is in a different location.
-
-H SPACE opens in its own window with the office logo as its Windows icon. On first launch, choose a password for `H space` and sign in. The preview starts with empty records and saves changes under `.local/desktop-preview/` in this checkout. See [desktop preview](docs/desktop.md) for details.
-
-## Checks
+## Check a change
 
 ```powershell
 .\scripts\run.ps1 check
-.\scripts\run.ps1 test
 node scripts/test_frontend.cjs
-python scripts/check_readme.py
-python scripts/check_database.py
+.\.venv\Scripts\python.exe scripts/check_readme.py
 ```
 
-Use your configured Python interpreter for the last two commands. The database audit is read-only and requires the intended local `limousine_local` settings. Python tests use isolated repositories/temp files; frontend tests need no npm installation. CI runs code/template, Python, frontend and README checks. Known static design-detector limitations are documented in [maintenance](docs/maintenance.md).
+The frontend syntax check uses Node.js 22+ and runs without installing npm dependencies. The office keeps its automated test suites in a private local directory. The database audit requires the intended local PostgreSQL environment. See [maintenance](docs/maintenance.md) for that audit and upgrade checks.
 
-## Data and maintenance
+## Project documentation
 
-PostgreSQL stores records and file metadata. Vehicle, driver and office uploads allow up to 25 MB per file, including card photos. Photos also have a 40-megapixel limit. Private originals are organized under `media/`:
-
-```text
-media/
-  office/photos/ and office/files/
-  vehicles/vehicle-<id>/photos/, files/ and covers/
-  drivers/<name> -- <start> to <last-working-day> --period-<id>/photos/ and files/
-```
-
-Driver folder labels use Arabic text, ISO dates with the year, and "now" while current. Ending/replacing a driver or correcting name/start dates updates the folder and all associated storage keys, including deleted originals. Unknown starts stay labeled unknown. A short period ID prevents name/date collisions. Deletion retains the originals for recovery.
-
-Schema 9 introduced these paths; schema 10 adds attachment categories. The existing local originals were reorganized after private database/media backups under `.local/backups/`. New uploads follow the same structure. Restart the server for the new handlers. No automated tests or browser checks were run for this change at the owner's request. Back up **both PostgreSQL and media**, plus private configuration. A Git checkout/push does not include local data or credentials.
-
-- Apply a documented schema update with `python manage.py migrate`. The current schema is 14. The desktop preview applies the update on startup after backing up the database.
-- Change the office password with `python manage.py setpassword`. This revokes existing sessions.
-- Retry failed-upload cleanup: `python manage.py cleanupfiles`. Referenced files, including deleted ones, are retained.
-
-## Understand the code
-
-Start with [architecture and database](docs/architecture.md), then [frontend](docs/frontend.md). [Maintenance](docs/maintenance.md) covers deeper checks; [remaining work](docs/next-steps.md) records open decisions and limitations.
-
-For Python and JavaScript, put each parameter or argument on its own line when a function or call takes more than one. Use separate lines for compound conditions and blocks for JavaScript conditionals. See [maintenance](docs/maintenance.md) for formatting and cleanup details.
-
-See maintenance docs for category/download verification results. Restart the server after this update.
-
-Native browser/mobile/printing checks and a backup-restore drill remain outstanding. Distribution packaging is deferred.
+- [Architecture and data rules](docs/architecture.md)
+- [Frontend and reports](docs/frontend.md)
+- [Desktop, backups and Windows builds](docs/desktop.md)
+- [Maintenance and integration checks](docs/maintenance.md)
+- [Open verification work](docs/next-steps.md)

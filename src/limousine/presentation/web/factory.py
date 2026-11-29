@@ -13,7 +13,7 @@ from limousine.application.drivers import DriverService
 from limousine.application.office import OfficeService
 from limousine.application.recycling import RecyclingService
 from limousine.application.vehicles import VehicleService
-from limousine.config.runtime import ROOT, load_settings
+from limousine.config.runtime import load_settings
 from limousine.infrastructure.accounts import PostgresAccountRepository
 from limousine.infrastructure.attachment_download import (
     PostgresAttachmentDownloadRepository,
@@ -28,6 +28,7 @@ from limousine.infrastructure.office import PostgresOfficeRepository
 from limousine.infrastructure.vehicle_repository import PostgresVehicleRepository
 
 from .http_errors import configure_http
+from .rendering import STATIC_ROOT
 from .routes import (
     accounts,
     attachment_download,
@@ -100,7 +101,7 @@ def create_app(
     )
     app.mount(
         "/static",
-        StaticFiles(directory=str(ROOT / "src/limousine/presentation/web/static")),
+        StaticFiles(directory=STATIC_ROOT),
         name="static",
     )
 

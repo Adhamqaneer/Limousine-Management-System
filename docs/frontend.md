@@ -8,12 +8,14 @@ Jinja HTML templates, CSS and plain JavaScript; no build step or npm runtime dep
 | app.css | Theme tokens, responsive layout and focus |
 | app.js | Vehicle cards, forms, gallery actions and rename |
 | appearance.js / page-tools.js | Before-paint preferences and shared controls |
-| search.js / vehicle-filters.js | Fuzzy plate/type search and owner/model/type filters |
+| search.js / vehicle-filters.js | Shared ranked search and owner/model/type filters |
 | ui-state.js | Unsaved detail drafts in page memory |
 | drivers.js / driver-files.js | Period workflow and scoped documents |
 | office-files.js / recycle-bin.js | Office documents and recovery |
 | report-data.js / vehicle-report.js / vehicle-report.css | Selected fields, filtered results and printing |
-| attachment-categories.js | Vehicle and driver attachment classification, plus the driver upload picker |
+| attachment-categories.js | Classification of uploaded vehicle attachments |
+| image-preview.js | Shared in-app photo and document preview with Close and Esc |
+| attachment-search.js | Filters displayed attachment and deleted-item names within each list |
 | attachment-download.js | Select document types and download the filtered vehicle originals as ZIP |
 | attachment-scroll.js | Keep three attachment rows fully visible before a list scrolls |
 | login.js / document_preview.js | Sign-in and local document preview |
@@ -25,6 +27,8 @@ The Add vehicle form shows the vehicle type and plate rules under their inputs a
 Add and edit show a localized message when the vehicle number is already in use. Vehicle creation and vehicle attachment dates display as DD/MM/YYYY in both languages, using Amman time.
 
 Long lists use keyboard-focusable scroll regions. Attachment lists scroll from their fourth row and measure the first three rows so wrapped names and actions stay visible. Other lists use viewport-based height limits. Panel headings and actions sit outside the scroll regions. Leaving a vehicle restores the fleet scroll position, and changing search or filters brings the fleet results back to the top. Report previews use the same scrolling on screen and expand for print.
+
+Attachment search opens from the magnifying glass and shares the vehicle search's normalization, word matching, typo limits and ranking. It matches every query token, prioritizes exact matches and never guesses numeric tokens. Plate-specific matching belongs to the vehicle search. Attachment search stays within the section and clears when changing vehicles or reopening a driver period. Clearing restores the original list order. Scroll limits measure the first three matching rows. Section ZIP buttons still download the complete section.
 
 ## Design
 
@@ -40,14 +44,16 @@ Active navigation classes use a complete Jinja string expression so template for
 
 Reports use HTML tables and browser print/PDF. Letterhead mode adds the office banner/watermark; preprinted-paper mode omits them. Screen controls/decorative page headings are hidden in print. Driver periods have their own report. DOCX/XLSX previews are local bounded text/table conversions; original formatting/images/formulas may differ.
 
+Vehicle, driver and office files use the same preview dialog, as do vehicle card photos. Document previews load from authenticated same-origin routes. The close button stays outside the embedded document so it remains available while scrolling or using the PDF viewer.
+
 Vehicle reports start with no selected fields. The preview and print table use the order in which fields are checked, starting at the right edge in Arabic and the left edge in English. Rechecking a field places it last. Select all keeps the existing order and appends unchecked fields in the displayed order.
 
-Attachment type choices load from the authenticated shared API. Vehicle Photos and Files upload to Other by default. Vehicle and driver attachment rows open the classification dialog, and driver uploads also offer a category picker. Office photos and files can be uploaded directly. The category download page has type checkboxes and one Download ZIP action, scoped to the current vehicle search and filters. It posts the selection with CSRF and saves the original-file archive. Categories are independent of filenames. Vehicle-data and driver-history reports use the browser's print/PDF workflow.
+Attachment type choices load from the authenticated shared API. Vehicle attachments upload to Other and can be classified from their rows after upload. Driver and office photos and files can be uploaded directly. The category download page has type checkboxes and one Download ZIP action, scoped to the current vehicle search and filters. It posts the selection with CSRF and saves the original-file archive. Categories are independent of filenames. Vehicle-data and driver-history reports use the browser's print/PDF workflow.
 
 ## Checks
 
-Run node scripts/test_frontend.cjs for syntax and all dependency-free DOM harnesses. These cover lookup, filters, drafts/focus, upload/rename conflicts, recovery, driver periods, RTL labels and print gating. They do not establish visual browser, physical-phone or printer behavior; see [remaining work](next-steps.md).
+Run `node scripts/test_frontend.cjs` for syntax checks. The command also runs the private local DOM harnesses when available. Those harnesses cover lookup, filters, drafts and focus, uploads and rename conflicts, recovery, driver periods, RTL labels and print gating. See [remaining work](next-steps.md) for native browser and printer checks.
 
 The standalone category-management page and its links/script/styles were removed. The shared list and classification controls still work; no file metadata or category records were deleted.
 
-Other now reveals an inline permanent-type field in the enlarged classification dialog. Names use the existing normalized-uniqueness guard; similar names require an explicit distinct-type confirmation. Upload category pickers can use the same dialog. Downloads asynchronously show a text-and-color availability matrix for every scoped vehicle and selected type, including zero-file vehicles. Stale preview responses are ignored; failed/pending/empty previews gate downloading. Plates retain LTR isolation in Arabic.
+Other reveals an inline permanent-type field in the classification dialog. Names use the existing normalized-uniqueness guard and similar names require an explicit distinct-type confirmation. Downloads asynchronously show a text-and-color availability matrix for every scoped vehicle and selected type, including zero-file vehicles. Stale preview responses are ignored and failed, pending or empty previews gate downloading. Plates retain LTR isolation in Arabic.

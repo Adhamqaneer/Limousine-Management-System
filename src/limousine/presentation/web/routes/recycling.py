@@ -75,3 +75,19 @@ def register_routes(app):
                 before,
             )
         }
+
+    @app.delete("/api/recycle-bin/{kind}/{item_id}/")
+    def purge_item(
+        kind: str,
+        item_id: int,
+        request: Request,
+        user=Depends(current_user),
+    ):
+        require_csrf(request)
+        keys = app.state.recycling.purge_item(
+            kind,
+            item_id,
+            user,
+        )
+        pending = sum(not app.state.cleanup.process(key) for key in keys)
+        return {"cleanup_pending": pending}

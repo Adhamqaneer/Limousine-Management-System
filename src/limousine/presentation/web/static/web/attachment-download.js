@@ -201,7 +201,7 @@
       renderTypes();
       translate();
       updateAvailability();
-    } catch (_) {
+    } catch {
       if (current === sequence) {
         messageKey = 'failed';
       }
@@ -383,7 +383,7 @@
       if (current === previewSequence) {
         availability = data;
       }
-    } catch (_) {
+    } catch {
       if (current === previewSequence) {
         previewError = true;
       }

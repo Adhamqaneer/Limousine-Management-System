@@ -54,7 +54,6 @@ class CategoryRepository(Protocol):
         attachment_id,
         category_id,
         actor,
-        assignment_id=None,
     ): ...
     def get(
         self,
@@ -140,7 +139,6 @@ class CategoryService:
         attachment_id,
         category_id,
         actor,
-        assignment_id=None,
     ):
         require_actor(actor)
         return self.repository.classify(
@@ -148,5 +146,4 @@ class CategoryService:
             record_id(attachment_id),
             record_id(category_id),
             actor,
-            assignment_id,
         )

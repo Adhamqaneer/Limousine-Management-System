@@ -13,17 +13,21 @@
     <script src="{{ static('web/interactions.js') }}" defer></script>
   </head>
   <body class="workspace-page">
-    {% include 'web/_icons.html' %}
-    {% include 'web/_header.html' %}
+    {% if not embedded %}
+      {% include 'web/_icons.html' %}
+      {% include 'web/_header.html' %}
+    {% endif %}
     <main class="container document-preview">
+      {% if not embedded %}
       <a class="back-link" href="{{ '/office/' if office_context else '/' }}"
         ><svg class="icon" aria-hidden="true"><use href="#arrow" /></svg
         ><span data-i18n="{{ 'backOffice' if office_context else 'back' }}"
           >{{ 'Back to office files' if office_context else 'Back to vehicles' }}</span
         ></a
       >
+      {% endif %}
       <div class="page-heading preview-heading">
-        <h1 id="document-preview-title" dir="auto">{{ attachment.name }}</h1>
+        <h1 id="document-preview-title" dir="auto"{% if embedded %} hidden{% endif %}>{{ attachment.name }}</h1>
         <a class="button secondary" href="{{ attachment.download_url }}" data-i18n="download"
           >Download original</a
         >

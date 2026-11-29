@@ -20,7 +20,7 @@ class Settings:
     production: bool = False
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")
     media_root: Path = ROOT / "media"
-    session_seconds: int = 12 * 60 * 60
+    session_seconds: int = 8 * 60 * 60
     backup_directory: Path = ROOT / ".local" / "backups"
     pg_dump_path: Path | None = None
 
