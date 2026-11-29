@@ -9,4 +9,4 @@
 - Keep data/file routes authenticated, mutations CSRF-protected, previews local, English/Arabic RTL and both themes intact.
 - Never commit/log .env, credentials, account files, uploads, runtime or backups. Do not inspect secrets for routine refactoring.
 - Update README.md and affected docs with changes. Keep README focused on setup/use; put technical details in docs/.
-- Run appropriate tests and python scripts/check_readme.py. Use only the intended environment for migrations. Distinguish isolated, real-database and browser checks, commits, pushes and deployment in the handoff.
+- Run the application checks. In the private development checkout, also run the local tests and python scripts/check_readme.py. Use only the intended environment for migrations. Distinguish isolated, real-database and browser checks, commits, pushes and deployment in the handoff.

@@ -30,6 +30,11 @@ def main():
     )
     commands.add_parser("check")
     commands.add_parser("test")
+    setup = commands.add_parser("setup")
+    setup.add_argument(
+        "--password-stdin",
+        action="store_true",
+    )
     commands.add_parser("migrate")
     commands.add_parser("cleanupfiles")
     commands.add_parser("setpassword")
@@ -49,6 +54,10 @@ def main():
             port=int(port),
             access_log=False,
         )
+    elif args.command == "setup":
+        from limousine.infrastructure.local_setup import setup_local
+
+        return setup_local(password_stdin=args.password_stdin)
     elif args.command == "test":
         import unittest
 

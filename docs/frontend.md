@@ -52,7 +52,7 @@ Attachment type choices load from the authenticated shared API. Vehicle attachme
 
 ## Checks
 
-Run `node scripts/check_frontend.cjs` for syntax checks. The private local DOM harnesses cover lookup, filters, drafts and focus, uploads and rename conflicts, recovery, driver periods, RTL labels and print gating. See [remaining work](next-steps.md) for native browser and printer checks.
+GitHub Actions runs `node --check` for each browser script. The private local DOM harnesses cover lookup, filters, drafts and focus, uploads and rename conflicts, recovery, driver periods, RTL labels and print gating. See [remaining work](next-steps.md) for native browser and printer checks.
 
 The standalone category-management page and its links/script/styles were removed. The shared list and classification controls still work; no file metadata or category records were deleted.
 

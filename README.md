@@ -13,7 +13,7 @@ With Python 3.12+ and local PostgreSQL 14+, run these commands in PowerShell.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe scripts/setup_local.py
+.\.venv\Scripts\python.exe manage.py setup
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 

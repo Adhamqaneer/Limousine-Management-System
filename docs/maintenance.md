@@ -8,7 +8,6 @@ Use the Python interpreter configured for the project; on this checkout that can
 | --- | --- |
 | python manage.py check | Imports FastAPI and compiles all page templates |
 | python manage.py test | Isolated Python domain/service/HTTP/storage checks with the private local test suite |
-| node scripts/check_frontend.cjs | Browser-script syntax without npm |
 | python scripts/check_readme.py | Implementation changes include a README update |
 | python scripts/check_database.py | Read-only local schema/role/index/constraint/file audit |
 | git diff --check | Whitespace problems in the patch |
@@ -23,7 +22,7 @@ Use `python manage.py setpassword` to replace the office password and revoke exi
 
 ## Optional real-database verification
 
-The full test suites, fixture verifiers and design-detector settings are kept in the private development checkout. The GitHub checkout still supports the FastAPI, template, JavaScript syntax and README checks.
+The helper scripts, full test suites, fixture verifiers and design-detector settings are kept in the private development checkout. GitHub Actions runs the FastAPI, template and JavaScript syntax checks.
 
 These scripts are for the intended local database while the app is idle. They may back up/upgrade an older schema, create rollback-only fixtures and use temporary media. Rollback can still advance sequences. Read their scope before running:
 

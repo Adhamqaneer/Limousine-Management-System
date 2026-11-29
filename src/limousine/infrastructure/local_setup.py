@@ -5,26 +5,18 @@ ignored .env setup field, or --password-stdin (for a hidden terminal session).
 Creates a dedicated restricted database role; existing roles/data are preserved.
 """
 
-import argparse
 import secrets
 import sys
 from getpass import getpass
-from pathlib import Path
 
 import psycopg
 from dotenv import dotenv_values, set_key, unset_key
 from psycopg import sql
 
-ROOT = Path(__file__).resolve().parents[1]
+from limousine.config.runtime import ROOT
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--password-stdin",
-        action="store_true",
-    )
-    args = parser.parse_args()
+def setup_local(*, password_stdin=False):
     env_path = ROOT / ".env"
     values = dotenv_values(env_path)
     if values.get(
@@ -42,7 +34,7 @@ def main():
     ):
         print("Existing database settings were preserved. Configure this database manually.")
         return 1
-    if args.password_stdin:
+    if password_stdin:
         # Suppress terminal echo before signalling readiness for the secret.
         if sys.platform == "win32":
             import ctypes
@@ -171,10 +163,6 @@ def main():
             if "LOCAL_POSTGRES_ADMIN_PASSWORD" in values
             else None
         )
-        sys.path.insert(
-            0,
-            str(ROOT / "src"),
-        )
         from limousine.config.runtime import load_settings
         from limousine.infrastructure.database import Database
         from limousine.infrastructure.migrations import migrate, needs_operator_setup
@@ -205,7 +193,3 @@ def main():
                 reason = " The connection timed out."
         print(f"Local setup did not finish at {stage} ({type(error).__name__}).{reason}")
         return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

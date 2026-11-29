@@ -22,7 +22,11 @@ Restore checks the recorded sizes and SHA-256 hashes, imports the PostgreSQL dum
 
 ## PyInstaller build
 
-Build on Windows with an x64 Python environment and the x64 PostgreSQL binary distribution. Install `requirements-build.txt`, then run `scripts/build_desktop.ps1`. The script selects the checkout's vendored PostgreSQL when available. Use `-PostgresBin` to select another complete binary distribution and `-Python` to select the build interpreter.
+Build on Windows with an x64 Python environment and the x64 PostgreSQL binary distribution. Install `requirements-build.txt` and pass the distribution's `bin` folder to the PyInstaller spec.
+
+```powershell
+python -m PyInstaller --noconfirm --distpath dist --workpath .local/pyinstaller-build packaging/h-space.spec -- --postgres-bin "C:\path\to\pgsql\bin"
+```
 
 The PyInstaller spec builds a one-folder application at `dist\H SPACE`. Launch `H SPACE.exe` from that folder. Keep `_internal` beside the executable. Python, Jinja templates, static assets, pywebview and the private PostgreSQL executables and runtime files are bundled. The target computer must have the Microsoft Edge WebView2 Runtime.
 
@@ -32,6 +36,12 @@ The packaged smoke test used an isolated profile and launched from a separate wo
 
 ## Windows installer
 
-Build the PyInstaller application first. Use Inno Setup 6.4.3 or a later appropriately licensed version, and obtain the signed [Microsoft Evergreen Bootstrapper](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section). Run `scripts/build_installer.ps1`, supplying `-Compiler` and `-WebViewBootstrapper` if these tools are outside the standard locations. The script verifies the bootstrapper signature and checks the bundle for private data before compiling `dist\H-SPACE-Setup.exe`.
+Build the PyInstaller application first. Use Inno Setup 6.4.3 or a later appropriately licensed version, and obtain the signed [Microsoft Evergreen Bootstrapper](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section). Compile the installer from a clean bundle.
+
+```powershell
+& "C:\path\to\ISCC.exe" "/DWebViewBootstrapper=C:\path\to\MicrosoftEdgeWebView2Setup.exe" "packaging\h-space.iss"
+```
+
+The compiler writes `dist\H-SPACE-Setup.exe`. The private development checkout also has PowerShell build wrappers that verify the bootstrapper signature and check the bundle for private data.
 
 The installer targets x64 Windows 10 or later and installs for the current user in `%LOCALAPPDATA%\Programs\H SPACE`. It creates shortcuts on the desktop and in the Start menu. If WebView2 is missing, the included Microsoft bootstrapper uses the Internet to install it. H SPACE initializes its bundled PostgreSQL on first launch. The database and uploads live separately at `%LOCALAPPDATA%\H SPACE\Data`, so reinstalling or uninstalling the program preserves them. A new computer starts with an empty profile.
