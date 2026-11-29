@@ -8,7 +8,7 @@ Use the Python interpreter configured for the project; on this checkout that can
 | --- | --- |
 | python manage.py check | Imports FastAPI and compiles all page templates |
 | python manage.py test | Isolated Python domain/service/HTTP/storage checks with the private local test suite |
-| node scripts/test_frontend.cjs | Browser-script syntax and any available local frontend harnesses, without npm |
+| node scripts/check_frontend.cjs | Browser-script syntax without npm |
 | python scripts/check_readme.py | Implementation changes include a README update |
 | python scripts/check_database.py | Read-only local schema/role/index/constraint/file audit |
 | git diff --check | Whitespace problems in the patch |

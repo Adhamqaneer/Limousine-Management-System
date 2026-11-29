@@ -29,6 +29,7 @@ node_modules/
 
 # Private development checks
 /tests/
+/scripts/test_frontend.cjs
 /scripts/verify_*.py
 
 # Generated files and local data
