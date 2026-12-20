@@ -31,9 +31,9 @@ from .http_errors import configure_http
 from .rendering import STATIC_ROOT
 from .routes import (
     accounts,
+    backup,
     attachment_download,
     categories,
-    desktop_setup,
     drivers,
     health,
     office,
@@ -42,11 +42,7 @@ from .routes import (
 )
 
 
-def create_app(
-    settings=None,
-    *,
-    setup_token=None,
-):
+def create_app(settings=None):
     # Windows MIME registries may omit WebP; serve local artwork consistently.
     mimetypes.add_type(
         "image/webp",
@@ -61,37 +57,44 @@ def create_app(
         openapi_url=None,
     )
     app.state.settings = settings
-    app.state.database = Database(settings)
-    app.state.store = LocalAttachmentStore(settings.media_root)
+    database = Database(settings)
+    app.state.database = database
+    if settings.production:
+        from limousine.infrastructure.r2 import R2AttachmentStore
+
+        app.state.store = R2AttachmentStore(settings)
+    else:
+        app.state.store = LocalAttachmentStore(settings.media_root)
     app.state.cleanup = FileCleanup(
-        app.state.database,
+        database,
         app.state.store,
+        coordinate_backup=settings.production,
     )
     app.state.media_layout = (
         MediaOrganizer(
-            app.state.database,
+            database,
             app.state.store,
         )
-        if settings.database_configured
+        if settings.database_configured and not settings.production
         else None
     )
-    app.state.accounts = PostgresAccountRepository(app.state.database)
+    app.state.accounts = PostgresAccountRepository(database)
     app.state.account_service = AccountService(app.state.accounts)
-    app.state.categories = CategoryService(PostgresCategoryRepository(app.state.database))
+    app.state.categories = CategoryService(PostgresCategoryRepository(database))
     app.state.attachment_download = AttachmentDownloadService(
-        PostgresAttachmentDownloadRepository(app.state.database),
+        PostgresAttachmentDownloadRepository(database),
     )
     app.state.vehicles = VehicleService(
         PostgresVehicleRepository(
-            app.state.database,
+            database,
             media_layout=app.state.media_layout,
         )
     )
-    app.state.recycling = RecyclingService(PostgresVehicleRepository(app.state.database))
-    app.state.office = OfficeService(PostgresOfficeRepository(app.state.database))
+    app.state.recycling = RecyclingService(PostgresVehicleRepository(database))
+    app.state.office = OfficeService(PostgresOfficeRepository(database))
     app.state.drivers = DriverService(
         PostgresDriverRepository(
-            app.state.database,
+            database,
             media_layout=app.state.media_layout,
         )
     )
@@ -117,9 +120,6 @@ def create_app(
     office.register_routes(app)
     categories.register_routes(app)
     attachment_download.register_routes(app)
-    if setup_token:
-        desktop_setup.register_routes(
-            app,
-            setup_token,
-        )
+    if settings.production:
+        backup.register_routes(app)
     return app

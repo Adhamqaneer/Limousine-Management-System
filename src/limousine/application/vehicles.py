@@ -11,12 +11,21 @@ from limousine.domain.vehicles import (
     NotFound,
     Vehicle,
     VehicleCover,
+    field_label,
     normalize_plate_number,
     normalize_vehicle_fields,
 )
 
 
 class VehicleRepository(Protocol):
+    def list_fields(self) -> dict[str, str]: ...
+    def add_field(
+        self,
+        label,
+        normalized,
+        actor,
+    ): ...
+
     def list_vehicles(self) -> list[Vehicle]: ...
     def get_vehicle(
         self,
@@ -102,6 +111,20 @@ class VehicleService:
         repository: VehicleRepository,
     ):
         self.repository = repository
+
+    def list_fields(self):
+        return self.repository.list_fields()
+
+    def add_field(
+        self,
+        label,
+        actor,
+    ):
+        require_actor(actor)
+        return self.repository.add_field(
+            *field_label(label),
+            actor,
+        )
 
     def list_vehicles(self) -> list[Vehicle]:
         # The sequence of creation is the agreed display order. The id also
@@ -331,6 +354,7 @@ class VehicleService:
         original_name: str,
         size: int,
         actor,
+        framing=(50, 50, 100),
     ):
         require_actor(actor)
         self.repository.get_vehicle(vehicle_id)
@@ -370,6 +394,7 @@ class VehicleService:
                 storage_key,
                 original_name.strip(),
                 size,
+                framing,
             ),
             actor=actor,
         )

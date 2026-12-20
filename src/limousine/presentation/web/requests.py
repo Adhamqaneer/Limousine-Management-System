@@ -2,7 +2,7 @@
 
 import json
 
-from limousine.domain.vehicles import DomainError
+from limousine.domain.vehicles import DomainError, extra_key
 
 
 async def read_json_body(
@@ -37,7 +37,7 @@ async def vehicle_fields(
         raise DomainError("Send vehicle details as JSON.")
     payload = await read_json_body(
         request,
-        size_limit=8192,
+        size_limit=65536,
         too_large_message="The vehicle form is too large.",
         invalid_message="Invalid JSON.",
     )
@@ -57,7 +57,7 @@ async def vehicle_fields(
             dict,
         )
         or not payload
-        or set(payload) - allowed
+        or any(not extra_key(key) for key in set(payload) - allowed)
     ):
         raise DomainError("Provide only the agreed vehicle fields.")
     if (

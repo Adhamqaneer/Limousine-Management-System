@@ -1,6 +1,7 @@
 """PostgreSQL implementation of the framework-independent vehicle contract."""
 
 from psycopg import sql
+from psycopg.types.json import Jsonb
 from psycopg.errors import UniqueViolation
 
 from limousine.domain.attachments import AttachmentNameConflict
@@ -12,6 +13,7 @@ from limousine.domain.vehicles import (
     Vehicle,
     VehicleCover,
     VehicleNumberInUse,
+    extra_key,
 )
 from limousine.infrastructure.categories import (
     PostgresCategoryRepository,
@@ -62,6 +64,45 @@ class PostgresVehicleRepository:
         self.database = database
         self.media_layout = media_layout
 
+    def list_fields(self):
+        with self.database.connect() as connection:
+            return {
+                f"extra_{row['id']}": row["label"]
+                for row in connection.execute("SELECT id,label FROM hspace_vehicle_field ORDER BY id")
+            }
+
+    def add_field(
+        self,
+        label,
+        normalized,
+        actor,
+    ):
+        with self.database.connect() as connection:
+            row = connection.execute(
+                """
+                INSERT INTO hspace_vehicle_field(label,normalized_label,created_by)
+                VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id
+                """,
+                (label, normalized, actor.id),
+            ).fetchone()
+            if not row:
+                raise DomainError("This field already exists.")
+            return {f"extra_{row['id']}": label}
+
+    @staticmethod
+    def _collect_extras(
+        connection,
+        fields,
+    ):
+        extras = {key: fields.pop(key) for key in list(fields) if extra_key(key)}
+        if extras:
+            valid = {
+                f"extra_{row['id']}" for row in connection.execute("SELECT id FROM hspace_vehicle_field")
+            }
+            if extras.keys() - valid:
+                raise DomainError("Unknown vehicle field.")
+            fields["extra_values"] = Jsonb(extras)
+
     def _vehicle(
         self,
         connection,
@@ -109,10 +150,12 @@ class PostgresVehicleRepository:
                     photo["storage_key"],
                     photo["original_name"],
                     photo["size"],
+                    (photo["focus_x"], photo["focus_y"], photo["zoom"]),
                 )
                 if photo
                 else None
             ),
+            extra_values=row["extra_values"],
             owner_name=row["owner_name"],
             owner_phone=row["owner_phone"],
             driver_phone=row["driver_phone"],
@@ -188,6 +231,7 @@ class PostgresVehicleRepository:
         }
         values["created_by"] = actor.id if actor else None
         with self.database.connect() as connection:
+            self._collect_extras(connection, values)
             query = sql.SQL(
                 "INSERT INTO limo_vehicle ({},created_at) VALUES ({},CURRENT_TIMESTAMP) RETURNING *"
             ).format(
@@ -235,10 +279,15 @@ class PostgresVehicleRepository:
         **fields,
     ):
         with self.database.connect() as connection:
+            self._collect_extras(connection, fields)
             query = sql.SQL(
                 "UPDATE limo_vehicle SET {} WHERE id=%s AND NOT is_deleted RETURNING id"
             ).format(
-                sql.SQL(",").join(sql.SQL("{}=%s").format(sql.Identifier(name)) for name in fields)
+                sql.SQL(",").join(
+                    sql.SQL("extra_values=extra_values || %s") if name == "extra_values"
+                    else sql.SQL("{}=%s").format(sql.Identifier(name))
+                    for name in fields
+                )
             )
             if not _write_vehicle(
                 connection,
@@ -441,10 +490,10 @@ class PostgresVehicleRepository:
             row = connection.execute(
                 """
                     INSERT INTO limo_vehicle_cover(vehicle_id,
-                                  storage_key, original_name, size, created_by)
-                    VALUES (%s,%s,%s,%s,%s) RETURNING id
+                                  storage_key, original_name, size, created_by, focus_x, focus_y, zoom)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
                 """,
-                (cover.vehicle_id, cover.storage_key, cover.original_name, cover.size, actor.id),
+                (cover.vehicle_id, cover.storage_key, cover.original_name, cover.size, actor.id, *cover.framing),
             ).fetchone()
             self._event(
                 connection,

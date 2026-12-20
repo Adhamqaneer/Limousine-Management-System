@@ -4,6 +4,19 @@
     ><span class="workspace-label" data-i18n="brandSub">Vehicle management</span>
   </div>
   {% if user %}
+    <button type="button" id="menu-toggle" class="icon-button" aria-haspopup="dialog" aria-controls="navigation-panel" hidden>
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+      <span class="sr-only"><span class="backup-en">Menu</span><span class="backup-ar">القائمة</span></span>
+    </button>
+    <dialog id="navigation-panel" aria-labelledby="navigation-title">
+      <div class="menu-heading">
+        <strong id="navigation-title"><span class="backup-en">Menu</span><span class="backup-ar">القائمة</span></strong>
+        <button type="button" class="icon-button" id="menu-close">
+          <svg class="icon" aria-hidden="true"><use href="#close" /></svg>
+          <span class="sr-only"><span class="backup-en">Close menu</span><span class="backup-ar">إغلاق القائمة</span></span>
+        </button>
+      </div>
+    </dialog>
     <nav class="main-nav" aria-label="Main navigation">
       <a
         href="/"
@@ -40,6 +53,11 @@
   {% endif %}
   <div class="header-actions">
     {% if user %}
+      {% if request.app.state.settings.production %}
+        <a href="/backup/" class="button secondary">
+          <span class="backup-en" lang="en">Backup</span><span class="backup-ar" lang="ar">نسخ احتياطي</span>
+        </a>
+      {% endif %}
       <div class="user-identity">
         <span class="user-avatar" aria-hidden="true">{{ user.username[0]|upper }}</span
         ><span class="signed-in-user" dir="auto">{{ user.username }}</span>

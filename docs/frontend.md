@@ -7,7 +7,7 @@ Jinja HTML templates, CSS and plain JavaScript; no build step or npm runtime dep
 | _header.html / _brand.html / _record_signature.html | Shared navigation and flat/3D office marks |
 | app.css | Theme tokens, responsive layout and focus |
 | app.js | Vehicle cards, forms, gallery actions and rename |
-| appearance.js / page-tools.js | Before-paint preferences and shared controls |
+| appearance.js / page-tools.js | Initial preferences, compact navigation and shared controls |
 | search.js / vehicle-filters.js | Shared ranked search and owner/model/type filters |
 | ui-state.js | Unsaved detail drafts in page memory |
 | drivers.js / driver-files.js | Period workflow and scoped documents |
@@ -52,8 +52,6 @@ Attachment type choices load from the authenticated shared API. Vehicle attachme
 
 ## Checks
 
-GitHub Actions runs `node --check` for each browser script. The private local DOM harnesses cover lookup, filters, drafts and focus, uploads and rename conflicts, recovery, driver periods, RTL labels and print gating. See [remaining work](next-steps.md) for native browser and printer checks.
-
-The standalone category-management page and its links/script/styles were removed. The shared list and classification controls still work; no file metadata or category records were deleted.
+GitHub Actions runs `node --check` for each browser script. The private local DOM harnesses cover lookup, filters, drafts and focus, uploads and rename conflicts, recovery, driver periods, RTL labels and print gating. See [manual release checks](maintenance.md#manual-release-checks) for native browser and printer checks.
 
 Other reveals an inline permanent-type field in the classification dialog. Names use the existing normalized-uniqueness guard and similar names require an explicit distinct-type confirmation. Downloads asynchronously show a text-and-color availability matrix for every scoped vehicle and selected type, including zero-file vehicles. Stale preview responses are ignored and failed, pending or empty previews gate downloading. Plates retain LTR isolation in Arabic.

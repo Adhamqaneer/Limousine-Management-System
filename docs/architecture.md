@@ -2,11 +2,13 @@
 
 ## Follow one request
 
-1. manage.py starts presentation/web/app.py.
+1. Local development starts `presentation/web/app.py` through `manage.py`. Cloud Run starts `cloud.py serve`. Both call `presentation/web/factory.py`.
 2. The app creates repositories/services, then registers feature routes.
 3. A route checks authentication/CSRF, reads its form and calls a service.
 4. The service applies domain rules and calls its repository contract.
 5. The PostgreSQL adapter executes parameterized SQL in a short transaction. The route returns public JSON or a Jinja page.
+
+Hosted production routes use the same services and PostgreSQL repositories. The R2 adapter keeps object names stable when driver periods change. The local media organizer continues to maintain its local folders. Hosted backups use a PostgreSQL snapshot and coordinate with physical file cleanup while reading originals. See [hosted setup and recovery](cloud.md).
 
 ## Where to change things
 
@@ -15,7 +17,7 @@
 | domain/ | Plain records, validation, roles and driver-date rules |
 | application/ | Use cases and persistence contracts; no HTTP/SQL |
 | infrastructure/ | PostgreSQL, private files, previews, ZIPs, password hashes and schema |
-| presentation/web/app.py | Wire dependencies and register routes |
+| presentation/web/factory.py | Wire dependencies and register routes |
 | presentation/web/routes/ | Accounts, vehicles, drivers, office, recovery and health endpoints |
 | presentation/web/requests.py | Bounded JSON forms and vehicle field names |
 | presentation/web/serializers.py | Public JSON; no storage keys/password hashes |
@@ -43,7 +45,7 @@ All eight fields are text; leading zeroes matter. Creation requires type and pla
 
 Arabic combining marks are allowed after a letter. Unrelated edits preserve legacy values; changed fields use current validation.
 
-## PostgreSQL tables (schema 15)
+## PostgreSQL tables (schema 16)
 
 | Table | Purpose |
 | --- | --- |
@@ -71,6 +73,10 @@ Schema 13 backs up the database and raises the size checks for vehicle and drive
 Schema 14 indexes vehicle numbers and guards new and changed numbers in PostgreSQL, including concurrent requests. Comparison uses the stored number, preserving hyphens and leading zeros. Deleted vehicles keep their numbers. Existing duplicates keep their records and can be corrected to unused numbers. Duplicate assignments return `vehicle_number_in_use` (409).
 
 Schema 15 adds an authenticated, CSRF-protected permanent deletion for items in Deleted items. PostgreSQL requires a transaction-local purge flag and a deleted item or deleted parent vehicle. Vehicle purge removes linked attachments and driver assignments. Activity and immutable driver change events keep their historical IDs and snapshots. The transaction queues file keys and records the actor. Unreferenced originals are removed after commit, with retries for files that are still locked.
+
+Schema 16 adds office-wide vehicle field definitions with creator IDs, stable keys and unique normalized labels (64 characters). Optional single-line values of up to 256 characters are stored as text in each vehicle's extra_values JSONB. Patches merge only changed keys. The authenticated list and detail responses include the field catalog for forms, search, filters and selectable report columns. The eight built-in fields keep their validation and driver history rules.
+
+Each cover stores its own horizontal and vertical focus percentages and zoom (100 to 300 percent). Existing photos default to centered at 100 percent. The preview uses a temporary local object URL. Confirming uploads the untouched original and framing together. Cancelling sends nothing.
 
 ## Invariants
 

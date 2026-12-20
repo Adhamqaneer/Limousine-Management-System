@@ -16,6 +16,89 @@ sys.path.insert(
 )
 
 
+def run_server(
+    parser,
+    address,
+):
+    import uvicorn
+
+    host, port = address.rsplit(
+        ":",
+        1,
+    )
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        parser.error("Development server must stay on loopback.")
+    uvicorn.run(
+        "limousine.presentation.web.app:app",
+        host=host,
+        port=int(port),
+        access_log=False,
+    )
+
+
+def run_tests(parser):
+    import unittest
+
+    test_directory = ROOT / "tests"
+    if not test_directory.is_dir():
+        parser.error("This command requires the private local tests directory.")
+    result = unittest.TextTestRunner(verbosity=2).run(
+        unittest.defaultTestLoader.discover(
+            str(test_directory),
+            top_level_dir=str(ROOT),
+        )
+    )
+    return 0 if result.wasSuccessful() else 1
+
+
+def migrate_local(parser):
+    from limousine.config.runtime import load_settings
+    from limousine.infrastructure.database import Database
+    from limousine.infrastructure.migrations import migrate, needs_operator_setup
+    from limousine.infrastructure.passwords import prompt_password
+
+    settings = load_settings()
+    if settings.production:
+        parser.error("Use python -m limousine.cloud for hosted administration.")
+    database = Database(settings)
+    password = prompt_password() if needs_operator_setup(database) else None
+    backup = migrate(
+        database,
+        operator_password=password,
+    )
+    print("PostgreSQL migration completed. Existing vehicles/files preserved.")
+    if backup:
+        print("Pre-migration database backup saved under .local/backups/.")
+
+
+def cleanup_files(parser):
+    from limousine.config.runtime import load_settings
+    from limousine.infrastructure.attachments import LocalAttachmentStore
+    from limousine.infrastructure.database import Database
+    from limousine.infrastructure.file_cleanup import FileCleanup
+
+    settings = load_settings()
+    if settings.production:
+        parser.error("Use python -m limousine.cloud cleanup for hosted attachments.")
+    completed, pending = FileCleanup(
+        Database(settings),
+        LocalAttachmentStore(settings.media_root),
+    ).retry_pending()
+    print(
+        f"Cleanup batch: {completed} completed; {pending} deferred. Up to 100 entries per run."
+    )
+
+
+def set_password():
+    from limousine.config.runtime import load_settings
+    from limousine.infrastructure.accounts import PostgresAccountRepository
+    from limousine.infrastructure.database import Database
+    from limousine.infrastructure.passwords import prompt_password
+
+    PostgresAccountRepository(Database(load_settings())).set_password(prompt_password())
+    print("Office password updated. Existing sessions revoked.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(
@@ -40,91 +123,29 @@ def main():
     commands.add_parser("setpassword")
     args = parser.parse_args()
     if args.command == "runserver":
-        import uvicorn
-
-        host, port = args.address.rsplit(
-            ":",
-            1,
-        )
-        if host not in ("127.0.0.1", "localhost", "::1"):
-            parser.error("Development server must stay on loopback.")
-        uvicorn.run(
-            "limousine.presentation.web.app:app",
-            host=host,
-            port=int(port),
-            access_log=False,
+        run_server(
+            parser,
+            args.address,
         )
     elif args.command == "setup":
         from limousine.infrastructure.local_setup import setup_local
 
         return setup_local(password_stdin=args.password_stdin)
     elif args.command == "test":
-        import unittest
-
-        test_directory = ROOT / "tests"
-        if not test_directory.is_dir():
-            parser.error("This command requires the private local tests directory.")
-        result = unittest.TextTestRunner(verbosity=2).run(
-            unittest.defaultTestLoader.discover(
-                str(test_directory),
-                top_level_dir=str(ROOT),
-            )
-        )
-        return 0 if result.wasSuccessful() else 1
+        return run_tests(parser)
     elif args.command == "check":
         from limousine.presentation.web.app import app
+        from limousine.presentation.web.rendering import templates
 
-        for name in (
-            "login.html",
-            "home.html",
-            "document_preview.html",
-            "vehicle_report.html",
-            "recycle_bin.html",
-            "drivers.html",
-            "office.html",
-            "attachment_download.html",
-        ):
-            from limousine.presentation.web.rendering import templates
-
-            templates.get_template("web/" + name)
+        for name in templates.env.list_templates(extensions=["html"]):
+            templates.get_template(name)
         print(f"FastAPI loaded; {len(app.routes)} routes and all templates checked.")
     elif args.command == "migrate":
-        from limousine.config.runtime import load_settings
-        from limousine.infrastructure.database import Database
-        from limousine.infrastructure.migrations import migrate, needs_operator_setup
-        from limousine.infrastructure.passwords import prompt_password
-
-        database = Database(load_settings())
-        password = prompt_password() if needs_operator_setup(database) else None
-        backup = migrate(
-            database,
-            operator_password=password,
-        )
-        print("PostgreSQL migration completed. Existing vehicles/files preserved.")
-        if backup:
-            print("Pre-migration database backup saved under .local/backups/.")
+        migrate_local(parser)
     elif args.command == "cleanupfiles":
-        from limousine.config.runtime import load_settings
-        from limousine.infrastructure.attachments import LocalAttachmentStore
-        from limousine.infrastructure.database import Database
-        from limousine.infrastructure.file_cleanup import FileCleanup
-
-        settings = load_settings()
-        completed, pending = FileCleanup(
-            Database(settings),
-            LocalAttachmentStore(settings.media_root),
-        ).retry_pending()
-        print(
-            f"Cleanup batch: {completed} completed; {pending} deferred. Up to 100 entries per run."
-        )
+        cleanup_files(parser)
     elif args.command == "setpassword":
-        from limousine.config.runtime import load_settings
-        from limousine.infrastructure.accounts import PostgresAccountRepository
-        from limousine.infrastructure.database import Database
-        from limousine.infrastructure.passwords import prompt_password
-
-        PostgresAccountRepository(Database(load_settings())).set_password(prompt_password())
-        print("Office password updated. Existing sessions revoked.")
+        set_password()
     return 0
 
 

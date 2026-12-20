@@ -3,32 +3,36 @@
   'use strict';
 
   const fields = Object.freeze(['owner_name', 'manufacture_year', 'vehicle_type']);
-  const value = (input) => (typeof input === 'string' ? input.trim() : '');
+  const isCustomField = (key) => /^extra_[1-9][0-9]{0,9}$/.test(key);
+  const filterKeys = (selected) => [...fields, ...Object.keys(selected).filter(isCustomField)];
+  const trimText = (input) => (typeof input === 'string' ? input.trim() : '');
   function options(
     vehicles,
     field,
     language = 'en',
   ) {
-    if (!fields.includes(field)) {
+    if (!fields.includes(field) && !isCustomField(field)) {
       return [];
     }
-    return [...new Set(vehicles.map((vehicle) => value(vehicle[field])).filter(Boolean))].sort(
-      (
-        a,
-        b,
-      ) => a.localeCompare(
-        b,
-        language,
-      ),
-    );
+    const values = vehicles.map((vehicle) => trimText(vehicle[field]));
+    const uniqueValues = new Set(values.filter(Boolean));
+    return [...uniqueValues].sort((
+      left,
+      right,
+    ) => left.localeCompare(
+      right,
+      language,
+    ));
   }
+
   function apply(
     vehicles,
     selected,
   ) {
+    const active = filterKeys(selected).filter((field) => trimText(selected[field]));
     return vehicles.filter((vehicle) =>
-      fields.every(
-        (field) => !value(selected[field]) || value(vehicle[field]) === value(selected[field]),
+      active.every(
+        (field) => trimText(vehicle[field]) === trimText(selected[field]),
       ),
     );
   }
@@ -37,11 +41,11 @@
     query = '',
   ) {
     const params = new URLSearchParams();
-    fields.forEach((field) => {
-      if (value(selected[field])) {
+    filterKeys(selected).forEach((field) => {
+      if (trimText(selected[field])) {
         params.set(
           field,
-          value(selected[field]),
+          trimText(selected[field]),
         );
       }
     });
@@ -81,7 +85,10 @@
       vehicle_type: 120,
       q: 2048,
     };
-    for (const [key, val] of params) {
+    for (const [key, parameterValue] of params) {
+      if (isCustomField(key)) {
+        limits[key] = 256;
+      }
       if (
         !Object.hasOwn(
           limits,
@@ -90,7 +97,7 @@
         ||
         params.getAll(key).length !== 1
         ||
-        val.length > limits[key]
+        parameterValue.length > limits[key]
       ) {
         return invalid;
       }
@@ -98,7 +105,7 @@
     return {
       filtered: true,
       valid: true,
-      selected: Object.fromEntries(fields.map((field) => [field, params.get(field) || ''])),
+      selected: Object.fromEntries(filterKeys(limits).map((field) => [field, params.get(field) || ''])),
       query: params.get('q') || '',
     };
   }

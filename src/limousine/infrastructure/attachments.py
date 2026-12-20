@@ -187,15 +187,7 @@ def _validate_content(
         raise DomainError("The file content does not match its supported file type.")
 
 
-class LocalAttachmentStore:
-    def __init__(
-        self,
-        root=None,
-    ):
-        from limousine.config.runtime import ROOT
-
-        self.root = Path(root) if root is not None else ROOT / "media"
-
+class AttachmentStore:
     def save(
         self,
         upload,
@@ -234,17 +226,7 @@ class LocalAttachmentStore:
         else:
             directory = namespace
         key = f"{directory}/{uuid.uuid4().hex}{extension}"
-        target = self.path(key)
-        target.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-        try:
-            with target.open("xb") as output:
-                output.write(content)
-        except OSError:
-            target.unlink(missing_ok=True)
-            raise
+        self.write_bytes(key, content)
         return StoredUpload(
             key,
             name,
@@ -292,6 +274,41 @@ class LocalAttachmentStore:
         if any(unicodedata.category(char).startswith("C") or char in '<>:"\\|?*' for char in key):
             raise FileNotFoundError("Attachment not found.")
 
+    @staticmethod
+    def content_type(key):
+        extension = PurePosixPath(key).suffix.lower()
+        return IMAGE_MIMES.get(extension) or FILE_MIMES.get(
+            extension,
+            "application/octet-stream",
+        )
+
+
+class LocalAttachmentStore(AttachmentStore):
+    def __init__(
+        self,
+        root=None,
+    ):
+        from limousine.config.runtime import ROOT
+
+        self.root = Path(root) if root is not None else ROOT / "media"
+
+    def write_bytes(
+        self,
+        key,
+        content,
+    ):
+        target = self.path(key)
+        target.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+        try:
+            with target.open("xb") as output:
+                output.write(content)
+        except OSError:
+            target.unlink(missing_ok=True)
+            raise
+
     def open(
         self,
         key,
@@ -329,11 +346,3 @@ class LocalAttachmentStore:
             except OSError:
                 break
             parent = parent.parent
-
-    @staticmethod
-    def content_type(key):
-        extension = PurePosixPath(key).suffix.lower()
-        return IMAGE_MIMES.get(extension) or FILE_MIMES.get(
-            extension,
-            "application/octet-stream",
-        )

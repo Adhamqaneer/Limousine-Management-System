@@ -19,6 +19,12 @@ from ..serializers import attachment_payload, vehicle_payload
 
 
 def register_routes(app):
+    _register_driver_history(app)
+    _register_assignments(app)
+    _register_driver_files(app)
+
+
+def _register_driver_history(app):
     @app.get("/drivers/")
     def driver_history_page(
         request: Request,
@@ -45,6 +51,8 @@ def register_routes(app):
             )
         }
 
+
+def _register_assignments(app):
     @app.get("/api/vehicles/{vehicle_id}/drivers/")
     def vehicle_drivers(
         vehicle_id: int,
@@ -160,6 +168,8 @@ def register_routes(app):
             )
         }
 
+
+def _register_driver_files(app):
     @app.get("/api/vehicles/{vehicle_id}/drivers/{assignment_id}/attachments/")
     def driver_attachments(
         vehicle_id: int,

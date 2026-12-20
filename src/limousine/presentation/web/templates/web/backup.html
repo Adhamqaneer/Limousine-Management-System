@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101113" />
+  <title>H SPACE | Backup</title>
+  <script src="{{ static('web/appearance.js') }}"></script>
+  <link rel="stylesheet" href="{{ static('web/app.css') }}" />
+  <script src="{{ static('web/page-tools.js') }}" defer></script>
+</head>
+<body class="workspace-page">
+  {% include 'web/_icons.html' %}
+  {% include 'web/_header.html' %}
+  <main class="container">
+    <section class="panel">
+      <h1><span class="backup-en">Office backup</span><span class="backup-ar">النسخ الاحتياطي للمكتب</span></h1>
+      <p class="muted">
+        <span class="backup-en">Download one ZIP with your records and original attachments.</span>
+        <span class="backup-ar">نزّل سجلات المكتب والمرفقات الأصلية بملف مضغوط واحد.</span>
+      </p>
+      {% if backup_failed %}
+        <p class="notice error" role="alert">
+          <span class="backup-en">The backup could not be created. Try again or check the server backup limit.</span>
+          <span class="backup-ar">تعذّر إنشاء النسخة. حاول مرة ثانية أو تحقّق من حد حجم النسخة على الخادم.</span>
+        </p>
+      {% endif %}
+      <form method="post" action="/backup/">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}" />
+        <button class="button primary" type="submit">
+          <span class="backup-en">Download backup</span><span class="backup-ar">تنزيل نسخة احتياطية</span>
+        </button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -107,7 +107,7 @@ def _column_index(reference):
     return value - 1
 
 
-def _excel(archive):
+def _shared_strings(archive):
     strings = []
     if "xl/sharedStrings.xml" in archive.namelist():
         entries = _xml(
@@ -123,6 +123,33 @@ def _excel(archive):
             )
             for item in entries
         ]
+    return strings
+
+
+def _cell_text(
+    cell,
+    strings,
+):
+    value = cell.findtext(
+        SHEET + "v",
+        "",
+    )
+    kind = cell.get("t")
+    if kind == "s":
+        number = int(value)
+        value = strings[number] if 0 <= number < len(strings) else ""
+    elif kind == "inlineStr":
+        value = _text(
+            cell,
+            SHEET + "t",
+        )
+    elif kind == "b":
+        value = "TRUE" if value == "1" else "FALSE"
+    return value[:MAX_CELL_TEXT]
+
+
+def _excel(archive):
+    strings = _shared_strings(archive)
     relations = {
         item.get("Id"): item.get("Target")
         for item in _xml(
@@ -166,22 +193,10 @@ def _excel(archive):
                 if index >= MAX_COLUMNS:
                     truncated = True
                     continue
-                value = cell.findtext(
-                    SHEET + "v",
-                    "",
+                values[index] = _cell_text(
+                    cell,
+                    strings,
                 )
-                kind = cell.get("t")
-                if kind == "s":
-                    number = int(value)
-                    value = strings[number] if 0 <= number < len(strings) else ""
-                elif kind == "inlineStr":
-                    value = _text(
-                        cell,
-                        SHEET + "t",
-                    )
-                elif kind == "b":
-                    value = "TRUE" if value == "1" else "FALSE"
-                values[index] = value[:MAX_CELL_TEXT]
                 width = max(
                     width,
                     index + 1,

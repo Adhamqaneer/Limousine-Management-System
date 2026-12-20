@@ -37,11 +37,11 @@
           <div class="list-search-tools">
             <label class="search-field"
               ><svg class="icon"><use href="#search" /></svg
-              ><span class="sr-only" data-i18n="search">Search by plate number or type</span
+              ><span class="sr-only" data-i18n="search">Search by plate, type or custom field</span
               ><input
                 id="vehicle-search"
                 type="search"
-                placeholder="Search by plate number or type…"
+                placeholder="Search by plate, type or custom field…"
                 data-i18n-placeholder="searchPlaceholder"
                 autocomplete="off"
             /></label>
@@ -201,9 +201,13 @@
                 ><svg class="icon"><use href="#car" /></svg
               ></span>
               <h2 id="information-title" data-i18n="vehicleInformation">Vehicle information</h2>
+              <button id="add-shared-field" class="button secondary" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#plus" /></svg>
+                <span data-i18n="addField">Add field</span>
+              </button>
             </div>
             <form id="vehicle-information-form" class="information-form" novalidate>
-              <div class="information-fields">
+              <div class="information-fields" id="detail-fields">
                 <div class="field">
                   <label for="detail-plate" data-i18n="plateNumber">Vehicle number</label
                   ><input
@@ -535,6 +539,7 @@
           >
           <p class="form-message error" id="new-plate-error" aria-live="polite" hidden></p>
         </div>
+        <div id="new-fields"></div>
         <p class="form-message" id="add-message" role="status"></p>
         <div class="dialog-actions">
           <button class="button secondary" id="cancel-add" type="button" data-i18n="cancel">
@@ -544,6 +549,33 @@
           </button>
         </div>
       </form>
+    </dialog>
+    <dialog id="field-dialog" aria-labelledby="field-title">
+      <form id="field-form">
+        <h2 id="field-title" data-i18n="addField">Add field</h2>
+        <p class="muted" data-i18n="fieldHelp">This field will appear on all vehicles and in print options. Each vehicle has its own value.</p>
+        <div class="field">
+          <label for="field-label" data-i18n="fieldName">Field name</label>
+          <input id="field-label" dir="auto" maxlength="64" autocomplete="off" required autofocus />
+        </div>
+        <p id="field-error" role="alert" class="form-message error"></p>
+        <div class="dialog-actions">
+          <button class="button secondary" type="button" id="field-cancel" data-i18n="cancel">Cancel</button>
+          <button class="button primary" type="submit" id="field-save" data-i18n="addField">Add field</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="frame-dialog" aria-labelledby="frame-title">
+      <h2 id="frame-title" data-i18n="frameTitle">Adjust card photo</h2>
+      <p class="muted" data-i18n="frameHelp">Drag the photo or use the sliders. The original stays intact.</p>
+      <div class="vehicle-image" id="frame-window"><img id="frame-photo" draggable="false" alt="" /></div>
+      <label><span data-i18n="frameZoom">Zoom</span><input id="frame-zoom" type="range" min="100" max="300" value="100" dir="ltr" /></label>
+      <label><span data-i18n="frameX">Horizontal</span><input id="frame-x" type="range" min="0" max="100" value="50" dir="ltr" /></label>
+      <label><span data-i18n="frameY">Vertical</span><input id="frame-y" type="range" min="0" max="100" value="50" dir="ltr" /></label>
+      <div class="dialog-actions">
+        <button class="button secondary" type="button" id="frame-cancel" data-i18n="cancel">Cancel</button>
+        <button class="button primary" type="button" id="frame-save" data-i18n="frameSave">Save photo</button>
+      </div>
     </dialog>
     <dialog id="rename-dialog" aria-labelledby="rename-title">
       <h2 id="rename-title" data-i18n="renameAttachment">Rename attachment</h2>

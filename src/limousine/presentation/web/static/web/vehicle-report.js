@@ -39,7 +39,7 @@
       invalidScope:
         'The report filters are invalid. Return to Vehicles and choose Print results again.',
       matchedAll: 'Current results without additional filters',
-      selection: '{count} of 8 fields selected · {orientation}',
+      selection: '{count} of {total} fields selected · {orientation}',
       portrait: 'A4 portrait',
       landscape: 'A4 landscape',
       rowCount: 'Vehicles: {count}',
@@ -92,7 +92,7 @@
     searchTerms: 'البحث',
     invalidScope: 'فلاتر الكشف غير صالحة. ارجع للسيارات واضغط طباعة النتائج مجددًا.',
     matchedAll: 'النتائج الحالية بدون فلاتر إضافية',
-    selection: 'تم اختيار {count} من 8 خانات · {orientation}',
+    selection: 'تم اختيار {count} من {total} خانات · {orientation}',
     portrait: 'A4 بالطول',
     landscape: 'A4 بالعرض',
     rowCount: 'عدد السيارات: {count}',
@@ -107,6 +107,7 @@
     key,
     values = {},
   ) => {
+    if (HSpaceReport.label(key)) return HSpaceReport.label(key);
     let text = (document.documentElement.lang === 'ar' ? ar[key] : en[key]) ?? en[key] ?? key;
     Object.entries(values).forEach(([name, value]) => {
       text = text.replaceAll(
@@ -131,6 +132,7 @@
       'selection',
       {
         count: names.length,
+        total: HSpaceReport.fields.length,
         orientation: getText(landscape ? 'landscape' : 'portrait'),
       },
     );
@@ -144,7 +146,7 @@
               ? 'noMatches'
               : 'emptyReport'
             : '');
-    const criteria = HSpaceVehicleFilters.fields
+    const criteria = Object.keys(scope.selected)
       .filter((field) => scope.selected[field])
       .map((field) => `${getText(field)}: ${scope.selected[field]}`);
     if (scope.query) {
@@ -206,7 +208,7 @@
           'bdi',
           value,
         );
-        content.dir = ['owner_name', 'driver_name', 'vehicle_type'].includes(names[index])
+        content.dir = HSpaceReport.label(names[index]) || ['owner_name', 'driver_name', 'vehicle_type'].includes(names[index])
           ? 'auto'
           : 'ltr';
         td.append(content);
@@ -238,7 +240,7 @@
     });
     render();
   }
-  HSpaceReport.fields.forEach((name) => {
+  function addChoice(name) {
     const label = document.createElement('label');
     label.className = 'report-choice';
     const input = document.createElement('input');
@@ -266,7 +268,8 @@
       caption,
     );
     getElement('report-choices').append(label);
-  });
+  }
+  HSpaceReport.fields.forEach(addChoice);
   function select(all) {
     if (!all) {
       selected.clear();
@@ -314,6 +317,9 @@
       if (!Array.isArray(payload.vehicles)) {
         throw new Error();
       }
+      const previous = HSpaceReport.fields;
+      HSpaceReport.register(payload.fields);
+      HSpaceReport.fields.filter((name) => !previous.includes(name)).forEach(addChoice);
       vehicles = scope.filtered
         ? HSpaceSearch.search(
             HSpaceVehicleFilters.apply(

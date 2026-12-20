@@ -20,6 +20,19 @@ from limousine.infrastructure.attachments import AttachmentTooLarge
 from .security import AuthenticationRequired
 
 
+# Match specific conflicts before their broader validation errors.
+DOMAIN_ERRORS = (
+    (VehicleNumberInUse, "vehicle_number_in_use", 409),
+    (CategoryInUse, "category_in_use", 409),
+    (SimilarCategory, "similar_category", 409),
+    (CategoryConflict, "category_conflict", 409),
+    (AttachmentNameConflict, "attachment_name_conflict", 409),
+    (AttachmentNameError, "invalid_attachment_name", 400),
+    (ImageDimensionsTooLarge, "image_dimensions_too_large", 400),
+    (AttachmentTooLarge, "file_too_large", 413),
+)
+
+
 def error(
     code,
     message,
@@ -32,6 +45,19 @@ def error(
 
 
 def configure_http(
+    app,
+    settings,
+):
+    _register_security_headers(
+        app,
+        settings,
+    )
+    _register_domain_errors(app)
+    _register_storage_errors(app)
+    _register_request_errors(app)
+
+
+def _register_security_headers(
     app,
     settings,
 ):
@@ -78,10 +104,13 @@ def configure_http(
             response.headers["Cache-Control"] = "private, no-store"
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            + ("; img-src 'self' blob:" if request.url.path == "/" else ""),
         )
         return response
 
+
+def _register_domain_errors(app):
     @app.exception_handler(AuthenticationRequired)
     async def authentication_error(
         request,
@@ -116,69 +145,16 @@ def configure_http(
         request,
         exc,
     ):
-        if isinstance(
-            exc,
-            VehicleNumberInUse,
-        ):
-            return error(
-                "vehicle_number_in_use",
-                str(exc),
-                409,
-            )
-        if isinstance(
-            exc,
-            CategoryInUse,
-        ):
-            return error(
-                "category_in_use",
-                str(exc),
-                409,
-            )
-        if isinstance(
-            exc,
-            SimilarCategory,
-        ):
-            return error(
-                "similar_category",
-                str(exc),
-                409,
-            )
-        if isinstance(
-            exc,
-            CategoryConflict,
-        ):
-            return error(
-                "category_conflict",
-                str(exc),
-                409,
-            )
-        if isinstance(
-            exc,
-            AttachmentNameConflict,
-        ):
-            return error(
-                "attachment_name_conflict",
-                str(exc),
-                409,
-            )
-        if isinstance(
-            exc,
-            AttachmentNameError,
-        ):
-            return error(
-                "invalid_attachment_name",
-                str(exc),
-                400,
-            )
-        if isinstance(
-            exc,
-            ImageDimensionsTooLarge,
-        ):
-            return error(
-                "image_dimensions_too_large",
-                str(exc),
-                400,
-            )
+        for exception_type, code, status in DOMAIN_ERRORS:
+            if isinstance(
+                exc,
+                exception_type,
+            ):
+                return error(
+                    code,
+                    str(exc),
+                    status,
+                )
         if isinstance(
             exc,
             DriverValidationError,
@@ -195,23 +171,9 @@ def configure_http(
                 status_code=400,
             )
         return error(
-            (
-                "file_too_large"
-                if isinstance(
-                    exc,
-                    AttachmentTooLarge,
-                )
-                else "validation_error"
-            ),
+            "validation_error",
             str(exc),
-            (
-                413
-                if isinstance(
-                    exc,
-                    AttachmentTooLarge,
-                )
-                else 400
-            ),
+            400,
         )
 
     @app.exception_handler(NotFound)
@@ -225,6 +187,8 @@ def configure_http(
             404,
         )
 
+
+def _register_storage_errors(app):
     @app.exception_handler(psycopg.Error)
     async def database_error(
         request,
@@ -253,26 +217,18 @@ def configure_http(
         request,
         exc,
     ):
+        missing_file = isinstance(
+            exc,
+            FileNotFoundError,
+        )
         return error(
-            (
-                "not_found"
-                if isinstance(
-                    exc,
-                    FileNotFoundError,
-                )
-                else "storage_unavailable"
-            ),
+            "not_found" if missing_file else "storage_unavailable",
             "The file is unavailable.",
-            (
-                404
-                if isinstance(
-                    exc,
-                    FileNotFoundError,
-                )
-                else 503
-            ),
+            404 if missing_file else 503,
         )
 
+
+def _register_request_errors(app):
     @app.exception_handler(RequestValidationError)
     async def request_error(
         request,

@@ -16,6 +16,8 @@
   Object.assign(
     en,
     {
+      allValues: 'All values',
+      fieldError: 'Choose a different, non-empty field name.',
       renameNamed: 'Rename {name}',
       renameSaved: 'Attachment name updated.',
       invalidAttachmentName:
@@ -81,6 +83,17 @@
   );
   en.navOffice = 'Office files';
   const ar = {
+    addField: 'إضافة حقل',
+    allValues: 'كل القيم',
+    fieldHelp: 'رح يظهر الحقل بكل السيارات وخيارات الطباعة. لكل سيارة قيمة خاصة فيها.',
+    fieldName: 'اسم الحقل',
+    fieldError: 'اكتب اسم حقل جديد وغير مكرر.',
+    frameTitle: 'ضبط صورة البطاقة',
+    frameHelp: 'اسحب الصورة أو حرّك المؤشرات لضبطها. الصورة الأصلية بتظل محفوظة.',
+    frameZoom: 'التكبير',
+    frameX: 'أفقي',
+    frameY: 'عمودي',
+    frameSave: 'حفظ الصورة',
     navOffice: 'ملفات المكتب',
     renameAttachment: 'تغيير اسم المرفق',
     fileName: 'اسم الملف',
@@ -129,8 +142,8 @@
     databaseTitle: 'تخزين السيارات غير متاح حاليًا',
     databaseDescription: 'أعد المحاولة عند توفر اتصال قاعدة البيانات المحلية.',
     retry: 'إعادة المحاولة',
-    search: 'البحث بالنمرة أو النوع',
-    searchPlaceholder: 'ابحث بالنمرة أو النوع…',
+    search: 'البحث بالنمرة أو النوع أو الحقول الإضافية',
+    searchPlaceholder: 'ابحث بالنمرة أو النوع أو حقل…',
     loading: 'جارٍ تحميل السيارات…',
     loadFailed: 'تعذّر تحميل السيارات',
     loadFailedDescription: 'تحقّق من الاتصال ثم أعد المحاولة.',
@@ -276,6 +289,9 @@
     Object.entries(mapping).forEach(([name, id]) => {
       const input = getElement(id);
       const value = input.value.trim();
+      if (name.startsWith('extra_')) {
+        return;
+      }
       const key =
         original && value === (original[name] || '')
           ? ''
@@ -338,6 +354,80 @@
         id,
       ),
     );
+  });
+  const sharedFields = new Map();
+  function addInputs(labels = {}) {
+    for (const [name, label] of Object.entries(labels)) {
+      if (!/^extra_[1-9][0-9]*$/.test(name) || sharedFields.has(name)) {
+        continue;
+      }
+      sharedFields.set(name, label);
+      const filter = document.createElement('select');
+      filter.id = 'filter-' + name;
+      filterInputs[name] = filter.id;
+      filterAllLabels[name] = 'allValues';
+      const group = element('div', 'field');
+      const title = element('label', '', label);
+      title.htmlFor = filter.id;
+      title.dir = 'auto';
+      group.append(title, filter);
+      getElement('clear-filters').before(group);
+      filter.addEventListener('change', renderFilteredVehicles);
+      filter.disabled = true;
+      for (const prefix of ['new', 'detail']) {
+        const input = document.createElement('input');
+        input.id = prefix + '-' + name;
+        input.name = name;
+        input.maxLength = 256;
+        input.dir = 'auto';
+        input.autocomplete = 'off';
+        const wrapper = element('div', 'field');
+        const caption = element('label', '', label);
+        caption.htmlFor = input.id;
+        caption.dir = 'auto';
+        wrapper.append(caption, input);
+        getElement(prefix + '-fields').append(wrapper);
+        if (prefix === 'detail') {
+          detailFields[name] = input.id;
+          input.addEventListener('input', () => {
+            message('information-message', '');
+            updateDetailControls();
+          });
+        }
+      }
+    }
+  }
+  const fieldDialog = getElement('field-dialog');
+  getElement('add-shared-field').addEventListener('click', () => {
+    getElement('field-label').value = '';
+    getElement('field-error').textContent = '';
+    fieldDialog.showModal();
+  });
+  getElement('field-cancel').addEventListener('click', () => fieldDialog.close());
+  getElement('field-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const save = getElement('field-save');
+    if (save.disabled) return;
+    save.disabled = true;
+    getElement('field-cancel').disabled = true;
+    try {
+      const labels = await api('/api/vehicle-fields/', {
+        method: 'POST',
+        body: JSON.stringify({ label: getElement('field-label').value.trim() }),
+      });
+      addInputs(labels);
+      fieldDialog.close();
+      updateDetailControls();
+      getElement(detailFields[Object.keys(labels)[0]]).focus();
+    } catch (error) {
+      getElement('field-error').textContent = getText(error.status === 400 ? 'fieldError' : 'requestFailed');
+    } finally {
+      save.disabled = false;
+      getElement('field-cancel').disabled = false;
+    }
+  });
+  fieldDialog.addEventListener('cancel', (event) => {
+    if (getElement('field-save').disabled) event.preventDefault();
   });
   function detailValues() {
     return Object.fromEntries(
@@ -838,6 +928,9 @@
             if (vehicle.cover_url) {
               const img = document.createElement('img');
               img.src = vehicle.cover_url;
+              if (vehicle.cover_framing) {
+                positionPhoto(img, vehicle.cover_framing);
+              }
               img.alt = '';
               img.loading = 'lazy';
               image.append(img);
@@ -1094,6 +1187,7 @@
       if (request !== listRequest) {
         return;
       }
+      addInputs(payload.fields);
       vehicles = payload.vehicles;
       listState = 'ready';
       storageReady = true;
@@ -1113,6 +1207,82 @@
     renderFilters();
     renderList();
     updateAddState();
+  }
+  function positionPhoto(img, [x, y, zoom]) {
+    const origin = x + '% ' + y + '%';
+    img.style.objectPosition = origin;
+    img.style.transformOrigin = origin;
+    img.style.scale = String(zoom / 100);
+  }
+  const frame = getElement('frame-dialog');
+  const preview = getElement('frame-photo');
+  const viewport = getElement('frame-window');
+  const controls = ['frame-x', 'frame-y', 'frame-zoom'].map(getElement);
+  const framing = () => controls.map((input) => Number(input.value));
+  function refreshFrame() {
+    positionPhoto(preview, framing());
+  }
+  controls.forEach((input) => input.addEventListener('input', refreshFrame));
+  let drag;
+  viewport.addEventListener('pointerdown', (event) => {
+    if (!preview.naturalWidth || !event.isPrimary) return;
+    const [x, y, zoom] = framing();
+    const scale = Math.max(
+      viewport.clientWidth / preview.naturalWidth,
+      viewport.clientHeight / preview.naturalHeight,
+    ) * zoom / 100;
+    drag = {
+      x, y, startX: event.clientX, startY: event.clientY,
+      width: preview.naturalWidth * scale - viewport.clientWidth,
+      height: preview.naturalHeight * scale - viewport.clientHeight,
+    };
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener('pointermove', (event) => {
+    if (!drag || !viewport.hasPointerCapture(event.pointerId)) return;
+    if (drag.width > 1) controls[0].value = drag.x - 100 * (event.clientX - drag.startX) / drag.width;
+    if (drag.height > 1) controls[1].value = drag.y - 100 * (event.clientY - drag.startY) / drag.height;
+    refreshFrame();
+  });
+  viewport.addEventListener('lostpointercapture', () => { drag = null; });
+  let pendingFrame = null;
+  function finishFrame(action) {
+    if (!pendingFrame) return;
+    const { url, resolve } = pendingFrame;
+    pendingFrame = null;
+    preview.onload = preview.onerror = null;
+    preview.removeAttribute('src');
+    URL.revokeObjectURL(url);
+    frame.close();
+    if (action === 'error') {
+      message(
+        'cover-message',
+        'invalidFile',
+        'error',
+      );
+    }
+    resolve(action === 'save' ? framing() : null);
+  }
+  getElement('frame-cancel').addEventListener('click', () => finishFrame('cancel'));
+  getElement('frame-save').addEventListener('click', () => finishFrame('save'));
+  frame.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    finishFrame('cancel');
+  });
+  function chooseFrame(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const save = getElement('frame-save');
+      pendingFrame = { url, resolve };
+      save.disabled = true;
+      controls[0].value = controls[1].value = '50';
+      controls[2].value = '100';
+      refreshFrame();
+      preview.onload = () => { save.disabled = false; };
+      preview.onerror = () => finishFrame('error');
+      frame.showModal();
+      preview.src = url;
+    });
   }
   async function saveCardPhoto(
     id,
@@ -1140,6 +1310,8 @@
       );
       return;
     }
+    const chosen = await chooseFrame(file);
+    if (!chosen) return;
     cardFocus = {
       id: String(id),
       action: 'photo',
@@ -1156,6 +1328,7 @@
         'file',
         file,
       );
+      body.append('framing', chosen.join(','));
       const payload = await api(
         `/api/vehicles/${id}/cover/`,
         {
@@ -1184,6 +1357,9 @@
     getElement('save-vehicle').disabled = !storageReady || addBusy;
     getElement('new-plate').disabled = addBusy;
     getElement('new-type').disabled = addBusy;
+    for (const key of sharedFields.keys()) {
+      getElement('new-' + key).disabled = addBusy;
+    }
     getElement('close-dialog').disabled = addBusy;
     getElement('cancel-add').disabled = addBusy;
     getElement('save-vehicle').textContent = getText(addBusy ? 'saving' : 'saveVehicle');
@@ -1534,6 +1710,7 @@
     document.querySelectorAll('.attachment-rename').forEach((button) => {
       button.disabled = busy;
     });
+    getElement('add-shared-field').disabled = busy || !currentVehicle;
     Object.values(detailFields).forEach((id) => {
       getElement(id).disabled = busy;
     });
@@ -1642,6 +1819,7 @@
       ) {
         return;
       }
+      addInputs(payload.fields);
       currentVehicle = payload.vehicle;
       detailState = 'ready';
       renderDetail(resetInput);
@@ -1656,7 +1834,7 @@
           currentVehicle,
         );
         Object.entries(detailFields).forEach(([key, inputId]) => {
-          getElement(inputId).value = merged[key];
+          getElement(inputId).value = merged[key] ?? currentVehicle[key] ?? '';
         });
         vehicleDrafts.delete(id); // The visible form now owns this draft until navigation.
         updateDetailControls();
@@ -1699,6 +1877,7 @@
   let listScroll = 0;
   let vehicleGridScroll = 0;
   function route() {
+    finishFrame('cancel');
     getElement('rename-dialog').close();
     renameTarget = null;
     if (
@@ -1964,6 +2143,10 @@
             body: JSON.stringify({
               plate_number: plate,
               vehicle_type: type,
+              ...Object.fromEntries(
+                [...sharedFields.keys()].map((key) => [key, getElement('new-' + key).value.trim()])
+                  .filter(([, value]) => value),
+              ),
             }),
           },
         );

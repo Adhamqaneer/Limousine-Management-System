@@ -41,6 +41,8 @@ def vehicle_payload(
 ):
     payload = {
         "id": item.id,
+        **item.extra_values,
+        "cover_framing": item.cover.framing if item.cover else None,
         "plate_number": item.plate_number,
         "vehicle_type": item.vehicle_type,
         "driver_name": item.driver_name,

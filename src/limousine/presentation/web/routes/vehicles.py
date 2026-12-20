@@ -16,12 +16,17 @@ from ..file_handlers import (
     upload_request,
 )
 from ..rendering import render_page
-from ..requests import vehicle_fields
+from ..requests import read_json_body, vehicle_fields
 from ..security import current_user, require_csrf
 from ..serializers import vehicle_payload
 
 
 def register_routes(app):
+    _register_vehicle_records(app)
+    _register_vehicle_files(app)
+
+
+def _register_vehicle_records(app):
     @app.get(
         "/",
         name="home",
@@ -52,7 +57,28 @@ def register_routes(app):
 
     @app.get("/api/vehicles/")
     def vehicles(user=Depends(current_user)):
-        return {"vehicles": [vehicle_payload(item) for item in app.state.vehicles.list_vehicles()]}
+        return {
+            "vehicles": [vehicle_payload(item) for item in app.state.vehicles.list_vehicles()],
+            "fields": app.state.vehicles.list_fields(),
+        }
+
+    @app.post("/api/vehicle-fields/", status_code=201)
+    async def add_field(
+        request: Request,
+        user=Depends(current_user),
+    ):
+        require_csrf(request)
+        data = await read_json_body(
+            request,
+            size_limit=1024,
+            too_large_message="Field name too long.",
+            invalid_message="Invalid field name.",
+        )
+        return await run_in_threadpool(
+            app.state.vehicles.add_field,
+            data.get("label") if isinstance(data, dict) else None,
+            user,
+        )
 
     @app.post(
         "/api/vehicles/",
@@ -85,6 +111,7 @@ def register_routes(app):
         user=Depends(current_user),
     ):
         return {
+            "fields": app.state.vehicles.list_fields(),
             "vehicle": vehicle_payload(
                 app.state.vehicles.get_vehicle(vehicle_id),
                 True,
@@ -111,6 +138,8 @@ def register_routes(app):
             )
         }
 
+
+def _register_vehicle_files(app):
     @app.post("/api/vehicles/{vehicle_id}/attachments/")
     async def upload_attachment(
         vehicle_id: int,

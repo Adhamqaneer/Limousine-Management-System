@@ -34,46 +34,41 @@
   }
   // Adjacent transpositions count as one typo, in addition to insertion/deletion/substitution.
   function distance(
-    a,
-    b,
+    source,
+    target,
   ) {
     let previous = Array.from(
-        {
-          length: b.length + 1,
-        },
-        (
-          _,
-          i,
-        ) => i,
-      ),
-      beforePrevious;
-    for (let i = 1; i <= a.length; i++) {
-      const row = [i];
-      for (let j = 1; j <= b.length; j++) {
-        row[j] = Math.min(
-          row[j - 1] + 1,
-          previous[j] + 1,
-          previous[j - 1] + (a[i - 1] !== b[j - 1]),
+      { length: target.length + 1 },
+      (
+        _,
+        targetIndex,
+      ) => targetIndex,
+    );
+    let twoRowsBack;
+    for (let sourceIndex = 1; sourceIndex <= source.length; sourceIndex++) {
+      const row = [sourceIndex];
+      for (let targetIndex = 1; targetIndex <= target.length; targetIndex++) {
+        row[targetIndex] = Math.min(
+          row[targetIndex - 1] + 1,
+          previous[targetIndex] + 1,
+          previous[targetIndex - 1] + (source[sourceIndex - 1] !== target[targetIndex - 1]),
         );
         if (
-          i > 1
-          &&
-          j > 1
-          &&
-          a[i - 1] === b[j - 2]
-          &&
-          a[i - 2] === b[j - 1]
+          sourceIndex > 1
+          && targetIndex > 1
+          && source[sourceIndex - 1] === target[targetIndex - 2]
+          && source[sourceIndex - 2] === target[targetIndex - 1]
         ) {
-          row[j] = Math.min(
-            row[j],
-            beforePrevious[j - 2] + 1,
+          row[targetIndex] = Math.min(
+            row[targetIndex],
+            twoRowsBack[targetIndex - 2] + 1,
           );
         }
       }
-      beforePrevious = previous;
+      twoRowsBack = previous;
       previous = row;
     }
-    return previous[b.length];
+    return previous[target.length];
   }
   const compactPlate = (value) => normalize(value).replace(
     /[\s\-–—]/g,
@@ -218,12 +213,15 @@
       index,
     ) => {
       const { type, plate, words } = prepared(vehicle);
+      const extraMatch = Object.keys(vehicle).some((key) =>
+        key.startsWith('extra_') && normalize(vehicle[key]).includes(query),
+      );
       if (/^[\d\s\-–—]+$/.test(query)) {
         const needle = compactPlate(query),
           haystack = compactPlate(plate);
         if (
           needle
-          && haystack.includes(needle)
+          && (haystack.includes(needle) || extraMatch)
         ) {
           ranked.push({
             vehicle,
@@ -239,6 +237,7 @@
         words,
         plate,
       );
+      if (extraMatch && !Number.isFinite(score)) score = 100;
       if (Number.isFinite(score)) {
         if (
           type === query

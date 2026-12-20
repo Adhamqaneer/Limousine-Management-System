@@ -5,6 +5,7 @@ import logging
 import psycopg
 
 logger = logging.getLogger(__name__)
+BACKUP_LOCK_ID = 72730806
 
 
 class FileCleanup:
@@ -12,8 +13,11 @@ class FileCleanup:
         self,
         database,
         store,
+        *,
+        coordinate_backup=False,
     ):
         self.database, self.store = database, store
+        self.coordinate_backup = coordinate_backup
 
     def discard(
         self,
@@ -33,6 +37,13 @@ class FileCleanup:
     ):
         try:
             with self.database.connect() as connection:
+                if self.coordinate_backup:
+                    acquired = connection.execute(
+                        "SELECT pg_try_advisory_xact_lock_shared(%s) AS acquired",
+                        (BACKUP_LOCK_ID,),
+                    ).fetchone()
+                    if not acquired["acquired"]:
+                        return False
                 row = connection.execute(
                     "SELECT storage_key FROM hspace_file_cleanup WHERE storage_key=%s FOR UPDATE",
                     (key,),

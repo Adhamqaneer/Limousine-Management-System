@@ -1,4 +1,4 @@
-"""Portable desktop snapshots with readable files and a PostgreSQL archive."""
+"""Portable office snapshots with readable files and a PostgreSQL archive."""
 
 import csv
 import hashlib
@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import TemporaryDirectory
@@ -15,12 +16,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from limousine.infrastructure.attachments import LocalAttachmentStore
 from limousine.infrastructure.database import Database
-from limousine.infrastructure.desktop_postgres import DesktopPostgres
-from limousine.infrastructure.migrations import SCHEMA_VERSION, migrate
+from limousine.infrastructure.file_cleanup import BACKUP_LOCK_ID
+from limousine.infrastructure.migrations import SCHEMA_VERSION
 
 MANIFEST = "_restore/manifest.json"
 DUMP = "_restore/database.dump"
-ACTIVE_PROFILE = "active-data-profile.txt"
 ASSETS = """
     SELECT a.storage_key, a.original_name, a.size, a.id,
            CASE WHEN a.driver_assignment_id IS NULL THEN 'Vehicles' ELSE 'Drivers' END AS scope,
@@ -39,6 +39,7 @@ ASSETS = """
 """
 REPORTS = {
     "Vehicles": "SELECT * FROM limo_vehicle ORDER BY plate_number, id",
+    "Vehicle fields": "SELECT id, label FROM hspace_vehicle_field ORDER BY id",
     "Driver periods": "SELECT * FROM hspace_driver_assignment ORDER BY vehicle_id, id",
     "Driver history": "SELECT * FROM hspace_driver_change ORDER BY id",
     "Activity": "SELECT * FROM hspace_activity ORDER BY id",
@@ -47,32 +48,16 @@ REPORTS = {
 }
 
 
-def active_profile(profile):
-    pointer = profile / ACTIVE_PROFILE
-    if not pointer.exists():
-        return profile
-    name = pointer.read_text(encoding="ascii").strip()
-    if not re.fullmatch(
-        r"restored-[0-9a-f]{32}",
-        name,
-    ):
-        raise RuntimeError("The H SPACE data profile reference is invalid.")
-    selected = profile / name
-    if (
-        selected.resolve().parent != profile
-        or not (selected / "postgres-data" / "PG_VERSION").is_file()
-    ):
-        raise RuntimeError("The restored H SPACE data profile is missing.")
-    return selected
-
-
-def _database_tool(
+def run_database_tool(
     executable,
     settings,
     *arguments,
 ):
     environment = {key: value for key, value in os.environ.items() if not key.startswith("PG")}
     environment["PGPASSWORD"] = settings.db_password
+    environment["PGSSLMODE"] = settings.db_sslmode
+    if settings.production:
+        environment["PGSSLROOTCERT"] = "system"
     result = subprocess.run(
         [
             str(executable),
@@ -200,31 +185,121 @@ def _write_report(
                 writer.writerow(cells)
 
 
+@contextmanager
+def backup_connection(settings):
+    with Database(settings).connect() as connection:
+        if settings.production:
+            # Lock before taking the repeatable-read snapshot.
+            connection.autocommit = True
+            acquired = connection.execute(
+                "SELECT pg_try_advisory_lock(%s) AS acquired",
+                (BACKUP_LOCK_ID,),
+            ).fetchone()
+            if not acquired["acquired"]:
+                raise OSError("An office backup is already running.")
+            connection.autocommit = False
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        yield connection
+
+
+def _dump_snapshot(
+    connection,
+    settings,
+    dump,
+):
+    if settings.production:
+        sizes = connection.execute(f"""
+            SELECT COALESCE(sum(size), 0) AS media,
+                   pg_database_size(current_database()) AS database
+            FROM ({ASSETS}) AS assets
+        """).fetchone()
+        if sizes["media"] + sizes["database"] > settings.backup_limit_bytes:
+            raise OSError("The office exceeds the configured backup size limit.")
+    version = connection.execute(
+        "SELECT max(version) AS version FROM hspace_schema_migration"
+    ).fetchone()
+    if version["version"] != SCHEMA_VERSION:
+        raise OSError("The office database schema is out of date.")
+    snapshot = connection.execute("SELECT pg_export_snapshot() AS id").fetchone()["id"]
+    run_database_tool(
+        settings.pg_dump_path,
+        settings,
+        "--format=custom",
+        "--no-owner",
+        "--no-acl",
+        "--exclude-table-data=public.hspace_session",
+        "--snapshot",
+        snapshot,
+        "--file",
+        dump,
+    )
+
+
+def _write_snapshot(
+    archive,
+    connection,
+    dump,
+    open_asset,
+):
+    manifest = {
+        "format": 1,
+        "schema": SCHEMA_VERSION,
+        "database": _archive_file(
+            archive,
+            dump,
+            DUMP,
+        ),
+        "files": {},
+    }
+    for title, query in REPORTS.items():
+        _write_report(
+            archive,
+            title,
+            connection.execute(query),
+        )
+    for row in connection.execute(ASSETS):
+        key = row["storage_key"]
+        entry = _asset_entry(row)
+        with (
+            open_asset(key) as source,
+            archive.open(entry, "w", force_zip64=True) as target_file,
+        ):
+            metadata = _copy(source, target_file)
+        if (
+            metadata["size"] != row["size"]
+            or key in manifest["files"]
+        ):
+            raise RuntimeError("An attachment did not match its database record.")
+        manifest["files"][key] = {"entry": entry, **metadata}
+    archive.writestr(
+        MANIFEST,
+        json.dumps(
+            manifest,
+            ensure_ascii=False,
+        ),
+    )
+
+
 def create_backup(
     settings,
     destination,
+    *,
+    store=None,
 ):
-    """Run after the desktop HTTP server has drained and stopped."""
+    """Write a portable snapshot using the selected attachment store."""
     stamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S_%f%z")
     target = destination / f"H SPACE {stamp}.zip"
     partial = destination / f".hspace-{uuid4().hex}.partial"
-    store = LocalAttachmentStore(settings.media_root)
+    if store is None:
+        store = LocalAttachmentStore(settings.media_root)
     try:
-        with TemporaryDirectory(dir=settings.media_root.parent) as temporary:
+        working_directory = destination if settings.production else settings.media_root.parent
+        with TemporaryDirectory(dir=working_directory) as temporary:
             dump = Path(temporary) / "database.dump"
-            with Database(settings).connect() as connection:
-                connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                snapshot = connection.execute("SELECT pg_export_snapshot() AS id").fetchone()["id"]
-                _database_tool(
-                    settings.pg_dump_path,
+            with backup_connection(settings) as connection:
+                _dump_snapshot(
+                    connection,
                     settings,
-                    "--format=custom",
-                    "--no-owner",
-                    "--no-acl",
-                    "--exclude-table-data=public.hspace_session",
-                    "--snapshot",
-                    snapshot,
-                    "--file",
                     dump,
                 )
                 with ZipFile(
@@ -232,42 +307,11 @@ def create_backup(
                     "x",
                     compression=ZIP_DEFLATED,
                 ) as archive:
-                    manifest = {
-                        "format": 1,
-                        "schema": SCHEMA_VERSION,
-                        "database": _archive_file(
-                            archive,
-                            dump,
-                            DUMP,
-                        ),
-                        "files": {},
-                    }
-                    for title, query in REPORTS.items():
-                        _write_report(
-                            archive,
-                            title,
-                            connection.execute(query),
-                        )
-                    for row in connection.execute(ASSETS):
-                        key = row["storage_key"]
-                        entry = _asset_entry(row)
-                        metadata = _archive_file(
-                            archive,
-                            store.path(key),
-                            entry,
-                        )
-                        if (
-                            metadata["size"] != row["size"]
-                            or key in manifest["files"]
-                        ):
-                            raise RuntimeError("An attachment did not match its database record.")
-                        manifest["files"][key] = {"entry": entry, **metadata}
-                    archive.writestr(
-                        MANIFEST,
-                        json.dumps(
-                            manifest,
-                            ensure_ascii=False,
-                        ),
+                    _write_snapshot(
+                        archive,
+                        connection,
+                        dump,
+                        store.stream if settings.production else store.open,
                     )
         partial.rename(target)
     finally:
@@ -275,7 +319,7 @@ def create_backup(
     return target
 
 
-def _extract(
+def extract_verified_file(
     archive,
     entry,
     path,
@@ -297,79 +341,3 @@ def _extract(
             or actual["sha256"] != metadata["sha256"]
         ):
             raise ValueError("The backup failed its integrity check.")
-
-
-def restore_backup(
-    profile,
-    binaries,
-    source,
-):
-    """Validate and restore into a fresh private cluster before switching profiles."""
-    with TemporaryDirectory(
-        prefix="restore-work-",
-        dir=profile,
-    ) as temporary:
-        workspace = Path(temporary)
-        staged = workspace / "data"
-        staged.mkdir()
-        dump = workspace / "database.dump"
-        with ZipFile(source) as archive:
-            if len(archive.namelist()) != len(set(archive.namelist())):
-                raise ValueError("The backup contains duplicate files.")
-            manifest = json.loads(archive.read(MANIFEST))
-            if (
-                manifest["format"] != 1
-                or not 15 <= manifest["schema"] <= SCHEMA_VERSION
-            ):
-                raise ValueError("This H SPACE backup version is unsupported.")
-            _extract(
-                archive,
-                DUMP,
-                dump,
-                manifest["database"],
-            )
-            store = LocalAttachmentStore(staged / "media")
-            for key, metadata in manifest["files"].items():
-                _extract(
-                    archive,
-                    metadata["entry"],
-                    store.path(key),
-                    metadata,
-                )
-        postgres = DesktopPostgres(
-            binaries,
-            staged,
-        )
-        with postgres.running() as settings:
-            _database_tool(
-                binaries / "pg_restore.exe",
-                settings,
-                "--no-owner",
-                "--no-acl",
-                "--single-transaction",
-                dump,
-            )
-            database = Database(settings)
-            migrate(database)
-            with database.connect() as connection:
-                version = connection.execute(
-                    "SELECT max(version) AS version FROM hspace_schema_migration"
-                ).fetchone()["version"]
-                expected = {row["storage_key"]: row["size"] for row in connection.execute(ASSETS)}
-                found = {key: item["size"] for key, item in manifest["files"].items()}
-                operator = connection.execute("SELECT count(*) AS total FROM hspace_operator").fetchone()
-                if (
-                    version != SCHEMA_VERSION
-                    or expected != found
-                    or operator["total"] != 1
-                ):
-                    raise ValueError("The backup database and files do not match.")
-                connection.execute("DELETE FROM hspace_session")
-        selected = profile / f"restored-{uuid4().hex}"
-        staged.rename(selected)
-        pointer = workspace / ACTIVE_PROFILE
-        pointer.write_text(
-            selected.name,
-            encoding="ascii",
-        )
-        pointer.replace(profile / ACTIVE_PROFILE)

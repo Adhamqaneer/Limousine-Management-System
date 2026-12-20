@@ -3,7 +3,9 @@
 import logging
 import re
 from contextlib import contextmanager, nullcontext
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from shutil import copyfileobj
+from tempfile import TemporaryDirectory
 
 import psycopg
 from starlette.concurrency import run_in_threadpool
@@ -63,6 +65,7 @@ def store_upload(
     actor,
     assignment_id=None,
     category_id=None,
+    framing=(50, 50, 100),
 ):
     layout = app.state.media_layout
     with layout.operation() if layout else nullcontext():
@@ -74,6 +77,7 @@ def store_upload(
             actor,
             assignment_id,
             category_id,
+            framing,
         )
 
 
@@ -85,6 +89,7 @@ def _store_upload(
     actor,
     assignment_id=None,
     category_id=None,
+    framing=(50, 50, 100),
 ):
     category = app.state.categories.get(category_id) if category_id is not None else None
     if category:
@@ -137,6 +142,7 @@ def _store_upload(
         if cover:
             service.replace_cover(
                 vehicle_id,
+                framing=framing,
                 storage_key=saved.storage_key,
                 original_name=saved.original_name,
                 size=saved.size,
@@ -181,7 +187,22 @@ async def upload_request(
         max_files=1,
         max_fields=2,
     ) as form:
-        if assignment_id is None:
+        framing = (50, 50, 100)
+        if cover:
+            upload = upload_form_file(
+                form,
+                optional_fields=("framing",),
+            )
+            category_id = None
+            raw = form.get("framing", "50,50,100")
+            if (
+                len(form.getlist("framing")) > 1
+                or not isinstance(raw, str)
+                or not re.fullmatch(r"[0-9]{1,3},[0-9]{1,3},[0-9]{3}", raw)
+            ):
+                raise DomainError("Invalid card photo framing.")
+            framing = tuple(map(int, raw.split(",")))
+        elif assignment_id is None:
             upload, category_id = category_upload_form(form)
         else:
             upload, category_id = upload_form_file(form), None
@@ -194,6 +215,7 @@ async def upload_request(
             actor,
             assignment_id,
             category_id,
+            framing,
         )
 
 
@@ -239,21 +261,49 @@ def category_upload_form(form):
     return upload, int(value)
 
 
+class TemporaryFileResponse(FileResponse):
+    async def __call__(
+        self,
+        scope,
+        receive,
+        send,
+    ):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await run_in_threadpool(self.directory.cleanup)
+
+
 def file_response(
     app,
     key,
     filename,
     preview,
 ):
-    path = app.state.store.path(key)
-    if not path.is_file():
-        raise FileNotFoundError()
-    response = FileResponse(
+    directory = None
+    response_class = FileResponse
+    if app.state.settings.production:
+        directory = TemporaryDirectory()
+        path = Path(directory.name) / "attachment"
+        try:
+            with app.state.store.stream(key) as source, path.open("xb") as target:
+                copyfileobj(source, target, length=1024 * 1024)
+        except BaseException:
+            directory.cleanup()
+            raise
+        response_class = TemporaryFileResponse
+    else:
+        path = app.state.store.path(key)
+        if not path.is_file():
+            raise FileNotFoundError()
+    response = response_class(
         path,
         filename=filename,
         media_type=app.state.store.content_type(key) if preview else "application/octet-stream",
         content_disposition_type="inline" if preview else "attachment",
     )
+    if directory:
+        response.directory = directory
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; base-uri 'none'; frame-ancestors 'self'"
     )

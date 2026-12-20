@@ -21,6 +21,8 @@ class Database:
             host=self.settings.db_host,
             port=self.settings.db_port,
             connect_timeout=5,
+            sslmode=self.settings.db_sslmode,
+            **({"sslrootcert": "system"} if self.settings.production else {}),
             row_factory=dict_row,
             options="-c statement_timeout=10000",
         )

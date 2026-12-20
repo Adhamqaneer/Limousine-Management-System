@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!requirements.txt
+!requirements-cloud.txt
+!src/
+!src/**
+**/__pycache__/
+**/*.pyc

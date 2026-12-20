@@ -12,8 +12,14 @@
     'chassis_number',
     'plate_number',
   ]);
+  const extras = new Map();
+  function register(labels = {}) {
+    for (const [key, label] of Object.entries(labels)) {
+      if (/^extra_[1-9][0-9]*$/.test(key)) extras.set(key, label);
+    }
+  }
   function columns(selected) {
-    const validFields = selected.filter((name) => fields.includes(name));
+    const validFields = selected.filter((name) => fields.includes(name) || extras.has(name));
     return [...new Set(validFields)];
   }
   function rows(
@@ -28,7 +34,11 @@
     );
   }
   globalThis.HSpaceReport = Object.freeze({
-    fields,
+    get fields() {
+      return Object.freeze([...fields, ...extras.keys()]);
+    },
+    register,
+    label: (key) => extras.get(key),
     columns,
     rows,
     landscape: (selected) => columns(selected).length > 4,

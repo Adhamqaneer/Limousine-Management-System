@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 
@@ -76,8 +76,94 @@ def is_vehicle_name(value):
     return has_letter
 
 
+def extra_key(name):
+    return re.fullmatch(
+        r"extra_[1-9][0-9]{0,9}",
+        name,
+    ) is not None
+
+
+RESERVED_FIELD_LABELS = {
+    "chassis number",
+    "driver name",
+    "driver phone",
+    "driver phone number",
+    "owner name",
+    "owner phone",
+    "owner phone number",
+    "plate number",
+    "vehicle model",
+    "vehicle number",
+    "vehicle type",
+    "اسم الشوفير",
+    "اسم المالك",
+    "رقم الشاصي",
+    "رقم الشصي",
+    "رقم المركبة",
+    "رقم تلفون الشوفير",
+    "رقم تلفون المالك",
+    "موديل المركبة",
+    "نوع المركبة",
+}
+
+
+def field_label(value):
+    if (
+        not isinstance(value, str)
+        or not value.isprintable()
+    ):
+        raise DomainError("Enter a field name.")
+    label = " ".join(value.split())
+    normalized = unicodedata.normalize("NFKC", label).casefold()
+    if (
+        not label
+        or len(label) > 64
+        or normalized in RESERVED_FIELD_LABELS
+    ):
+        raise DomainError("Choose a new vehicle field name.")
+    return label, normalized
+
+
+def _validate_field_format(
+    name,
+    value,
+):
+    if (
+        name in ("owner_name", "driver_name", "vehicle_type")
+        and not is_vehicle_name(value)
+    ):
+        raise DomainError(
+            "Names and vehicle type accept Arabic or English letters and spaces only."
+        )
+    if (
+        name == "owner_phone"
+        and not re.fullmatch(
+            r"[0-9\u0660-\u0669\u06f0-\u06f9]+",
+            value,
+        )
+    ):
+        raise DomainError("The owner phone accepts digits only.")
+    if (
+        name in ("driver_phone", "manufacture_year")
+        and not re.fullmatch(
+            r"[0-9]+",
+            value,
+        )
+    ):
+        raise DomainError("Driver phone and vehicle model accept English digits only.")
+    if (
+        name == "chassis_number"
+        and not re.fullmatch(
+            r"[A-Za-z0-9]+",
+            value,
+        )
+    ):
+        raise DomainError("The chassis number accepts English letters and digits only.")
+
+
 def normalize_vehicle_fields(fields):
-    if set(fields) - set(VEHICLE_TEXT_FIELDS):
+    custom_fields = set(fields) - set(VEHICLE_TEXT_FIELDS)
+    if any(not extra_key(key) for key in custom_fields):
         raise DomainError("Unknown vehicle field.")
     result = {}
     for name, value in fields.items():
@@ -92,42 +178,15 @@ def normalize_vehicle_fields(fields):
             and not value
         ):
             raise DomainError("Enter a vehicle type.")
-        if len(value) > VEHICLE_TEXT_FIELDS[name]:
+        if len(value) > VEHICLE_TEXT_FIELDS.get(name, 256):
             raise DomainError("A vehicle field exceeds its allowed length.")
         if any(unicodedata.category(char) == "Cc" for char in value):
             raise DomainError("Vehicle fields must be a single line of text.")
         if value:
-            if (
-                name in ("owner_name", "driver_name", "vehicle_type")
-                and not is_vehicle_name(value)
-            ):
-                raise DomainError(
-                    "Names and vehicle type accept Arabic or English letters and spaces only."
-                )
-            if (
-                name == "owner_phone"
-                and not re.fullmatch(
-                r"[0-9\u0660-\u0669\u06f0-\u06f9]+",
+            _validate_field_format(
+                name,
                 value,
             )
-            ):
-                raise DomainError("The owner phone accepts digits only.")
-            if (
-                name in ("driver_phone", "manufacture_year")
-                and not re.fullmatch(
-                r"[0-9]+",
-                value,
-            )
-            ):
-                raise DomainError("Driver phone and vehicle model accept English digits only.")
-            if (
-                name == "chassis_number"
-                and not re.fullmatch(
-                r"[A-Za-z0-9]+",
-                value,
-            )
-            ):
-                raise DomainError("The chassis number accepts English letters and digits only.")
         result[name] = value
     return result
 
@@ -151,6 +210,17 @@ class VehicleCover:
     storage_key: str
     original_name: str
     size: int
+    framing: tuple[int, int, int] = (50, 50, 100)
+
+    def __post_init__(self):
+        x, y, zoom = self.framing
+        if (
+            any(type(value) is not int for value in self.framing)
+            or not 0 <= x <= 100
+            or not 0 <= y <= 100
+            or not 100 <= zoom <= 300
+        ):
+            raise DomainError("Invalid card photo framing.")
 
 
 @dataclass(frozen=True)
@@ -167,3 +237,4 @@ class Vehicle:
     owner_name: str = ""
     owner_phone: str = ""
     driver_phone: str = ""
+    extra_values: dict[str, str] = field(default_factory=dict)
