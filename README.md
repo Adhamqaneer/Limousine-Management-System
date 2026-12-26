@@ -22,6 +22,8 @@ Run `python manage.py check` to load FastAPI and compile the templates. In the p
 
 ## Hosted office
 
+To install H SPACE on your phone, open the hosted link in Chrome on Android and choose **Install app** from the menu. On iPhone, open the link in Safari, choose **Share**, then **Add to Home Screen**. Open H SPACE from its icon and sign in. Office features require an internet connection.
+
 Use **Backup** and select **Download backup** to save a private ZIP. On small screens, open the navigation menu to find Backup.
 
 [Cloud setup and recovery](docs/cloud.md) | [Code guide](docs/architecture.md) | [Maintenance](docs/maintenance.md)

@@ -38,6 +38,8 @@ Cards use five columns from 1200px and fewer at smaller widths. Photos have 64x4
 
 Template asset URLs include content versions to avoid stale scripts. WebP MIME is explicitly registered for Windows. Refresh after assets change; restart after Python changes.
 
+The main pages and sign-in include `_installable.html`, which links the web app manifest and the iPhone icon. The manifest opens the site at `/` in a standalone window. Keep its icons beside it in `static/web/` so the relative URLs resolve. The installed app loads office records and attachments from the server and requires an internet connection.
+
 Active navigation classes use a complete Jinja string expression so template formatters cannot merge nav-link and active. The navigation regression test renders all five destinations and checks the base layout class, active state and aria-current.
 
 ## Printing and previews
